@@ -2855,6 +2855,41 @@ textarea {
   background: var(--border-subtle);
 }
 
+/* Native Window Controls for Fullscreen Desktop Mode */
+.desktop-win-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(17, 24, 39, 0.9);
+  border: 1px solid var(--border-subtle);
+}
+
+.desktop-win-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+
+.desktop-win-btn:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-primary);
+}
+
+.desktop-win-btn.win-close:hover {
+  background: rgba(251, 113, 133, 0.22);
+  color: var(--neon-magenta);
+}
+
 .app-content-body {
   display: flex;
   flex-direction: column;

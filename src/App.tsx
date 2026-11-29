@@ -10,7 +10,9 @@ import {
   History,
   Layers,
   LogOut,
+  Maximize2,
   Menu,
+  Minus,
   PieChart,
   Plus,
   Settings,
@@ -561,6 +563,36 @@ export const App: React.FC = () => {
                 }
               }}
             />
+
+            {/* Native Fullscreen Window Controls (Windows Desktop Exe) */}
+            {desktopInfo.isDesktop && (
+              <div className="desktop-win-controls" aria-label="Controles de ventana">
+                <button
+                  type="button"
+                  className="desktop-win-btn"
+                  title="Minimizar ventana"
+                  onClick={() => api.minimizeDesktopWindow()}
+                >
+                  <Minus size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="desktop-win-btn"
+                  title="Alternar Pantalla Completa / Ventana (F11)"
+                  onClick={() => api.toggleDesktopFullscreen()}
+                >
+                  <Maximize2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="desktop-win-btn win-close"
+                  title="Cerrar Neon Kakeibo"
+                  onClick={() => api.closeDesktopWindow()}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
           </div>
         </header>
 

@@ -1224,6 +1224,27 @@ static DWORD WINAPI handle_client_thread(LPVOID param) {
         InterlockedExchange(&g_windowClosedSignal, 1);
         const char* ok = "{\"ok\":true}";
         send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
+    } else if (strcmp(raw_path, "/api/desktop/window/minimize") == 0 && strcmp(method, "POST") == 0) {
+        HWND hwnd = GetForegroundWindow();
+        if (hwnd) {
+            ShowWindow(hwnd, SW_MINIMIZE);
+        }
+        const char* ok = "{\"ok\":true}";
+        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
+    } else if (strcmp(raw_path, "/api/desktop/window/toggle-fullscreen") == 0 && strcmp(method, "POST") == 0) {
+        keybd_event(VK_F11, 0, 0, 0);
+        keybd_event(VK_F11, 0, KEYEVENTF_KEYUP, 0);
+        const char* ok = "{\"ok\":true}";
+        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
+    } else if (strcmp(raw_path, "/api/desktop/window/close") == 0 && strcmp(method, "POST") == 0) {
+        HWND hwnd = GetForegroundWindow();
+        InterlockedExchange64(&g_windowClosedTick, (LONGLONG)GetTickCount64());
+        InterlockedExchange(&g_windowClosedSignal, 1);
+        const char* ok = "{\"ok\":true}";
+        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
+        if (hwnd) {
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        }
     } else if (strcmp(raw_path, "/api/desktop/open-folder") == 0 && strcmp(method, "POST") == 0) {
         ShellExecuteW(NULL, L"open", g_dataDir, NULL, NULL, SW_SHOWNORMAL);
         const char* ok = "{\"ok\":true}";
@@ -1546,7 +1567,7 @@ static HANDLE launch_desktop_window(unsigned short port) {
         _snwprintf(
             cmdline,
             (sizeof(cmdline) / sizeof(wchar_t)) - 1,
-            L"\"%s\" --app=\"%s\" --user-data-dir=\"%s\" --window-size=1380,880 "
+            L"\"%s\" --app=\"%s\" --user-data-dir=\"%s\" --start-fullscreen --start-maximized "
             L"--no-first-run --no-default-browser-check --disable-background-mode "
             L"--disable-features=msEdgeWelcomePage,msWelcomePage,Translate",
             browser_exe,
@@ -1560,6 +1581,8 @@ static HANDLE launch_desktop_window(unsigned short port) {
         ZeroMemory(&si, sizeof(si));
         ZeroMemory(&pi, sizeof(pi));
         si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_SHOWMAXIMIZED;
 
         if (CreateProcessW(browser_exe, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
             CloseHandle(pi.hThread);
@@ -1567,7 +1590,7 @@ static HANDLE launch_desktop_window(unsigned short port) {
         }
     }
 
-    ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+    ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWMAXIMIZED);
     return NULL;
 }
 
