@@ -542,34 +542,4 @@ export const api = {
       body: JSON.stringify(backup),
     });
   },
-
-  minimizeDesktopWindow: async () => {
-    const info = await getDesktopInfo();
-    if (!info.isDesktop) return;
-    await fetch('/api/desktop/window/minimize', { method: 'POST' });
-  },
-
-  toggleDesktopFullscreen: async () => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) {
-      await fetch('/api/desktop/window/toggle-fullscreen', { method: 'POST' });
-      return;
-    }
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen?.();
-    } else {
-      await document.exitFullscreen?.();
-    }
-  },
-
-  closeDesktopWindow: async () => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) {
-      try {
-        await fetch('/api/desktop/window/close', { method: 'POST' });
-      } finally {
-        window.close();
-      }
-    }
-  },
 };

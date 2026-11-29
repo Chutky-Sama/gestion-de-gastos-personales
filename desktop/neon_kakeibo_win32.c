@@ -1224,27 +1224,6 @@ static DWORD WINAPI handle_client_thread(LPVOID param) {
         InterlockedExchange(&g_windowClosedSignal, 1);
         const char* ok = "{\"ok\":true}";
         send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
-    } else if (strcmp(raw_path, "/api/desktop/window/minimize") == 0 && strcmp(method, "POST") == 0) {
-        HWND hwnd = GetForegroundWindow();
-        if (hwnd) {
-            ShowWindow(hwnd, SW_MINIMIZE);
-        }
-        const char* ok = "{\"ok\":true}";
-        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
-    } else if (strcmp(raw_path, "/api/desktop/window/toggle-fullscreen") == 0 && strcmp(method, "POST") == 0) {
-        keybd_event(VK_F11, 0, 0, 0);
-        keybd_event(VK_F11, 0, KEYEVENTF_KEYUP, 0);
-        const char* ok = "{\"ok\":true}";
-        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
-    } else if (strcmp(raw_path, "/api/desktop/window/close") == 0 && strcmp(method, "POST") == 0) {
-        HWND hwnd = GetForegroundWindow();
-        InterlockedExchange64(&g_windowClosedTick, (LONGLONG)GetTickCount64());
-        InterlockedExchange(&g_windowClosedSignal, 1);
-        const char* ok = "{\"ok\":true}";
-        send_http_response(client, "200 OK", "application/json; charset=utf-8", ok, strlen(ok));
-        if (hwnd) {
-            PostMessageW(hwnd, WM_CLOSE, 0, 0);
-        }
     } else if (strcmp(raw_path, "/api/desktop/open-folder") == 0 && strcmp(method, "POST") == 0) {
         ShellExecuteW(NULL, L"open", g_dataDir, NULL, NULL, SW_SHOWNORMAL);
         const char* ok = "{\"ok\":true}";
@@ -1526,33 +1505,220 @@ static int find_reg_app_path(HKEY root, const wchar_t* exe_name, wchar_t* out_pa
     return 0;
 }
 
-static int find_chromium_app_host(wchar_t* out_path, DWORD out_cap) {
-    const wchar_t* reg_candidates[] = { L"msedge.exe", L"chrome.exe", L"brave.exe" };
-    for (int i = 0; i < 3; i++) {
-        if (find_reg_app_path(HKEY_LOCAL_MACHINE, reg_candidates[i], out_path, out_cap)) return 1;
-        if (find_reg_app_path(HKEY_CURRENT_USER, reg_candidates[i], out_path, out_cap)) return 1;
-    }
+static int find_browser_by_exe_name(const wchar_t* exe_name, wchar_t* out_path, DWORD out_cap) {
+    if (find_reg_app_path(HKEY_CURRENT_USER, exe_name, out_path, out_cap)) return 1;
+    if (find_reg_app_path(HKEY_LOCAL_MACHINE, exe_name, out_path, out_cap)) return 1;
 
-    const wchar_t* env_templates[][2] = {
-        { L"ProgramFiles(x86)", L"\\Microsoft\\Edge\\Application\\msedge.exe" },
-        { L"ProgramFiles",      L"\\Microsoft\\Edge\\Application\\msedge.exe" },
-        { L"ProgramFiles",      L"\\Google\\Chrome\\Application\\chrome.exe" },
-        { L"ProgramFiles(x86)", L"\\Google\\Chrome\\Application\\chrome.exe" },
-        { L"LOCALAPPDATA",      L"\\Google\\Chrome\\Application\\chrome.exe" },
-        { L"ProgramFiles",      L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" },
-        { L"LOCALAPPDATA",      L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" },
+    struct {
+        const wchar_t* exe;
+        const wchar_t* env_var;
+        const wchar_t* rel_path;
+    } known_paths[] = {
+        { L"chrome.exe",  L"ProgramFiles",      L"\\Google\\Chrome\\Application\\chrome.exe" },
+        { L"chrome.exe",  L"ProgramFiles(x86)", L"\\Google\\Chrome\\Application\\chrome.exe" },
+        { L"chrome.exe",  L"LOCALAPPDATA",      L"\\Google\\Chrome\\Application\\chrome.exe" },
+        { L"brave.exe",   L"ProgramFiles",      L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" },
+        { L"brave.exe",   L"ProgramFiles(x86)", L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" },
+        { L"brave.exe",   L"LOCALAPPDATA",      L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" },
+        { L"vivaldi.exe", L"LOCALAPPDATA",      L"\\Vivaldi\\Application\\vivaldi.exe" },
+        { L"vivaldi.exe", L"ProgramFiles",      L"\\Vivaldi\\Application\\vivaldi.exe" },
+        { L"opera.exe",   L"LOCALAPPDATA",      L"\\Programs\\Opera\\opera.exe" },
+        { L"opera.exe",   L"LOCALAPPDATA",      L"\\Programs\\Opera GX\\opera.exe" },
+        { L"firefox.exe", L"ProgramFiles",      L"\\Mozilla Firefox\\firefox.exe" },
+        { L"firefox.exe", L"ProgramFiles(x86)", L"\\Mozilla Firefox\\firefox.exe" },
+        { L"msedge.exe",  L"ProgramFiles(x86)", L"\\Microsoft\\Edge\\Application\\msedge.exe" },
+        { L"msedge.exe",  L"ProgramFiles",      L"\\Microsoft\\Edge\\Application\\msedge.exe" },
     };
 
-    for (size_t i = 0; i < sizeof(env_templates) / sizeof(env_templates[0]); i++) {
+    for (size_t i = 0; i < sizeof(known_paths) / sizeof(known_paths[0]); i++) {
+        if (_wcsicmp(exe_name, known_paths[i].exe) != 0) continue;
         wchar_t base[MAX_PATH];
-        DWORD len = GetEnvironmentVariableW(env_templates[i][0], base, MAX_PATH);
+        DWORD len = GetEnvironmentVariableW(known_paths[i].env_var, base, MAX_PATH);
         if (len > 0 && len < MAX_PATH) {
-            _snwprintf(out_path, out_cap - 1, L"%s%s", base, env_templates[i][1]);
+            _snwprintf(out_path, out_cap - 1, L"%s%s", base, known_paths[i].rel_path);
             out_path[out_cap - 1] = L'\0';
             if (PathFileExistsW(out_path)) return 1;
         }
     }
     return 0;
+}
+
+/* Detects the user's configured Default Browser on Windows (HKCU UserChoice / AssocQueryStringW) */
+static int find_user_default_browser(wchar_t* out_path, DWORD out_cap) {
+    const wchar_t* schemes[] = { L"https", L"http" };
+    for (int i = 0; i < 2; i++) {
+        DWORD cch = out_cap;
+        out_path[0] = L'\0';
+        HRESULT hr = AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_EXECUTABLE,
+            schemes[i],
+            L"open",
+            out_path,
+            &cch
+        );
+        if (SUCCEEDED(hr) && out_path[0] != L'\0' && PathFileExistsW(out_path)) {
+            const wchar_t* base = PathFindFileNameW(out_path);
+            /* Ignore Windows generic selector stubs such as OpenWith.exe / LaunchWinApp.exe */
+            if (_wcsicmp(base, L"OpenWith.exe") != 0 &&
+                _wcsicmp(base, L"LaunchWinApp.exe") != 0 &&
+                _wcsicmp(base, L"dllhost.exe") != 0) {
+                return 1;
+            }
+        }
+    }
+
+    /* Fallback: inspect HKCU UserChoice ProgId directly */
+    for (int i = 0; i < 2; i++) {
+        wchar_t subkey[256];
+        _snwprintf(
+            subkey,
+            255,
+            L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\%s\\UserChoice",
+            schemes[i]
+        );
+        subkey[255] = L'\0';
+        HKEY hKey = NULL;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
+            wchar_t prog_id[128] = {0};
+            DWORD type = 0;
+            DWORD bytes = sizeof(prog_id) - sizeof(wchar_t);
+            LONG r = RegQueryValueExW(hKey, L"ProgId", NULL, &type, (LPBYTE)prog_id, &bytes);
+            RegCloseKey(hKey);
+            if (r == ERROR_SUCCESS && prog_id[0] != L'\0') {
+                if (StrStrIW(prog_id, L"Chrome")) {
+                    if (find_browser_by_exe_name(L"chrome.exe", out_path, out_cap)) return 1;
+                } else if (StrStrIW(prog_id, L"Brave")) {
+                    if (find_browser_by_exe_name(L"brave.exe", out_path, out_cap)) return 1;
+                } else if (StrStrIW(prog_id, L"Vivaldi")) {
+                    if (find_browser_by_exe_name(L"vivaldi.exe", out_path, out_cap)) return 1;
+                } else if (StrStrIW(prog_id, L"Opera")) {
+                    if (find_browser_by_exe_name(L"opera.exe", out_path, out_cap)) return 1;
+                } else if (StrStrIW(prog_id, L"Firefox")) {
+                    if (find_browser_by_exe_name(L"firefox.exe", out_path, out_cap)) return 1;
+                } else if (StrStrIW(prog_id, L"MSEdge")) {
+                    if (find_browser_by_exe_name(L"msedge.exe", out_path, out_cap)) return 1;
+                }
+            }
+        }
+    }
+
+    /* Last resort fallback if Windows has no UserChoice association set */
+    const wchar_t* fallbacks[] = { L"chrome.exe", L"brave.exe", L"vivaldi.exe", L"firefox.exe", L"msedge.exe" };
+    for (int i = 0; i < 5; i++) {
+        if (find_browser_by_exe_name(fallbacks[i], out_path, out_cap)) return 1;
+    }
+    return 0;
+}
+
+static int is_chromium_app_mode_supported(const wchar_t* exe_base) {
+    const wchar_t* app_hosts[] = {
+        L"chrome.exe",
+        L"brave.exe",
+        L"msedge.exe",
+        L"vivaldi.exe",
+        L"chromium.exe",
+        L"thorium.exe",
+        L"supermium.exe",
+        L"whale.exe",
+        L"centbrowser.exe"
+    };
+    for (size_t i = 0; i < sizeof(app_hosts) / sizeof(app_hosts[0]); i++) {
+        if (_wcsicmp(exe_base, app_hosts[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+typedef struct {
+    DWORD target_pid;
+    unsigned short port;
+    HWND matched_hwnd;
+} MaximizeSearchCtx;
+
+static BOOL CALLBACK enum_maximize_kakeibo_cb(HWND hwnd, LPARAM lParam) {
+    MaximizeSearchCtx* ctx = (MaximizeSearchCtx*)lParam;
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    if (GetWindow(hwnd, GW_OWNER) != NULL) return TRUE;
+
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if ((style & WS_MAXIMIZEBOX) == 0) return TRUE;
+
+    wchar_t title[512] = {0};
+    GetWindowTextW(hwnd, title, 511);
+
+    wchar_t port_token[64];
+    _snwprintf(port_token, 63, L"127.0.0.1:%u", (unsigned int)ctx->port);
+    port_token[63] = L'\0';
+
+    int title_match =
+        (title[0] != L'\0') &&
+        (StrStrIW(title, L"Neon Kakeibo") != NULL ||
+         StrStrIW(title, L"Libreta Kakeibo") != NULL ||
+         StrStrIW(title, port_token) != NULL);
+
+    DWORD win_pid = 0;
+    GetWindowThreadProcessId(hwnd, &win_pid);
+    int pid_match = (ctx->target_pid != 0 && win_pid == ctx->target_pid && title[0] != L'\0');
+
+    if (title_match || pid_match) {
+        ctx->matched_hwnd = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+typedef struct {
+    DWORD pid;
+    unsigned short port;
+} MaximizeThreadArgs;
+
+/* Ensures the native Windows window opens Maximized (SW_MAXIMIZE) keeping standard Windows titlebar */
+static DWORD WINAPI maximize_window_on_open_thread(LPVOID param) {
+    MaximizeThreadArgs* args = (MaximizeThreadArgs*)param;
+    DWORD pid = args->pid;
+    unsigned short port = args->port;
+    free(args);
+
+    for (int attempt = 0; attempt < 90; attempt++) {
+        Sleep(75);
+        MaximizeSearchCtx ctx;
+        ctx.target_pid = pid;
+        ctx.port = port;
+        ctx.matched_hwnd = NULL;
+        EnumWindows(enum_maximize_kakeibo_cb, (LPARAM)&ctx);
+
+        if (ctx.matched_hwnd != NULL) {
+            HWND hwnd = ctx.matched_hwnd;
+            if (!IsZoomed(hwnd)) {
+                ShowWindow(hwnd, SW_MAXIMIZE);
+            }
+            SetForegroundWindow(hwnd);
+
+            /* Re-verify for ~450ms in case the browser restores old unmaximized bounds right after load */
+            for (int settle = 0; settle < 6; settle++) {
+                Sleep(80);
+                if (!IsWindow(hwnd)) break;
+                if (!IsZoomed(hwnd)) {
+                    ShowWindow(hwnd, SW_MAXIMIZE);
+                }
+            }
+            break;
+        }
+    }
+    return 0;
+}
+
+static void spawn_maximize_watcher(DWORD pid, unsigned short port) {
+    MaximizeThreadArgs* args = (MaximizeThreadArgs*)malloc(sizeof(MaximizeThreadArgs));
+    if (!args) return;
+    args->pid = pid;
+    args->port = port;
+    HANDLE hThread = CreateThread(NULL, 0, maximize_window_on_open_thread, args, 0, NULL);
+    if (hThread) {
+        CloseHandle(hThread);
+    } else {
+        free(args);
+    }
 }
 
 static HANDLE launch_desktop_window(unsigned short port) {
@@ -1561,19 +1727,61 @@ static HANDLE launch_desktop_window(unsigned short port) {
     url[127] = L'\0';
 
     wchar_t browser_exe[MAX_PATH * 2];
-    if (find_chromium_app_host(browser_exe, MAX_PATH * 2)) {
-        CreateDirectoryW(g_profileDir, NULL);
+    if (find_user_default_browser(browser_exe, MAX_PATH * 2)) {
+        const wchar_t* exe_base = PathFindFileNameW(browser_exe);
         wchar_t cmdline[MAX_PATH * 6];
-        _snwprintf(
-            cmdline,
-            (sizeof(cmdline) / sizeof(wchar_t)) - 1,
-            L"\"%s\" --app=\"%s\" --user-data-dir=\"%s\" --start-fullscreen --start-maximized "
-            L"--no-first-run --no-default-browser-check --disable-background-mode "
-            L"--disable-features=msEdgeWelcomePage,msWelcomePage,Translate",
-            browser_exe,
-            url,
-            g_profileDir
-        );
+        cmdline[0] = L'\0';
+
+        if (is_chromium_app_mode_supported(exe_base)) {
+            /* Clean per-browser app profile so old 1380x880 saved bounds never prevent maximizing */
+            wchar_t stem[64] = {0};
+            wcsncpy(stem, exe_base, 63);
+            PathRemoveExtensionW(stem);
+
+            wchar_t app_profile_dir[MAX_PATH * 2];
+            _snwprintf(app_profile_dir, MAX_PATH * 2 - 1, L"%s\\AppWindow_%s", g_dataDir, stem);
+            app_profile_dir[MAX_PATH * 2 - 1] = L'\0';
+            CreateDirectoryW(app_profile_dir, NULL);
+
+            _snwprintf(
+                cmdline,
+                (sizeof(cmdline) / sizeof(wchar_t)) - 1,
+                L"\"%s\" --app=\"%s\" --user-data-dir=\"%s\" --start-maximized "
+                L"--no-first-run --no-default-browser-check --disable-background-mode "
+                L"--disable-features=msEdgeWelcomePage,msWelcomePage,Translate",
+                browser_exe,
+                url,
+                app_profile_dir
+            );
+        } else if (_wcsicmp(exe_base, L"firefox.exe") == 0 ||
+                   _wcsicmp(exe_base, L"librewolf.exe") == 0 ||
+                   _wcsicmp(exe_base, L"waterfox.exe") == 0 ||
+                   _wcsicmp(exe_base, L"floorp.exe") == 0 ||
+                   _wcsicmp(exe_base, L"zen.exe") == 0) {
+            _snwprintf(
+                cmdline,
+                (sizeof(cmdline) / sizeof(wchar_t)) - 1,
+                L"\"%s\" -new-window \"%s\"",
+                browser_exe,
+                url
+            );
+        } else if (_wcsicmp(exe_base, L"opera.exe") == 0) {
+            _snwprintf(
+                cmdline,
+                (sizeof(cmdline) / sizeof(wchar_t)) - 1,
+                L"\"%s\" --new-window --start-maximized \"%s\"",
+                browser_exe,
+                url
+            );
+        } else {
+            _snwprintf(
+                cmdline,
+                (sizeof(cmdline) / sizeof(wchar_t)) - 1,
+                L"\"%s\" \"%s\"",
+                browser_exe,
+                url
+            );
+        }
         cmdline[(sizeof(cmdline) / sizeof(wchar_t)) - 1] = L'\0';
 
         STARTUPINFOW si;
@@ -1585,12 +1793,14 @@ static HANDLE launch_desktop_window(unsigned short port) {
         si.wShowWindow = SW_SHOWMAXIMIZED;
 
         if (CreateProcessW(browser_exe, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+            spawn_maximize_watcher(pi.dwProcessId, port);
             CloseHandle(pi.hThread);
             return pi.hProcess;
         }
     }
 
     ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWMAXIMIZED);
+    spawn_maximize_watcher(0, port);
     return NULL;
 }
 
