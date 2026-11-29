@@ -1,5 +1,7 @@
 import {
   AppDatabase,
+  DebtDefinition,
+  DebtPriority,
   InvestmentCategory,
   InvestmentDefinition,
   InvestmentLiquidity,
@@ -865,6 +867,216 @@ function buildEnvelopeStatus(
   };
 }
 
+export type DebtDueStatus = 'settled' | 'overdue' | 'due_soon' | 'on_track' | 'no_date';
+
+export interface DebtComputedMetrics {
+  debt: DebtDefinition;
+  totalAgreed: number;       // principalAmount + sum(increase)
+  totalPaidOrCollected: number;
+  totalForgiven: number;
+  paidThisMonth: number;
+  remainingBalance: number;
+  progressPercent: number;
+  isSettled: boolean;
+  dueStatus: DebtDueStatus;
+  daysUntilDue: number | null;
+}
+
+export interface DebtPortfolioSummary {
+  items: DebtComputedMetrics[];
+  byId: Record<string, DebtComputedMetrics>;
+  // Lo que yo debo (payable)
+  totalPayableRemaining: number;
+  totalPayablePaid: number;
+  totalPayableMonthlyTarget: number;
+  payablePaidThisMonth: number;
+  activePayableCount: number;
+  // Lo que me deben (receivable)
+  totalReceivableRemaining: number;
+  totalReceivableCollected: number;
+  activeReceivableCount: number;
+  // Balance neto (Me deben - Debo) y alertas
+  netDebtPosition: number;
+  settledCount: number;
+  overdueCount: number;
+  dueSoonCount: number;
+}
+
+export function computeDebtAnalytics(
+  monthsMap: Record<string, MonthRecord>,
+  debts: DebtDefinition[] = [],
+  activeMonthKey?: string
+): DebtPortfolioSummary {
+  const todayStr = getTodayDateString();
+  const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+
+  // Collect all linked entry IDs from debt events so manual ledger entries aren't double-counted
+  const linkedIds = new Set<string>();
+  for (const d of debts) {
+    for (const ev of d.events || []) {
+      if (ev.linkedEntryId) linkedIds.add(ev.linkedEntryId);
+    }
+  }
+
+  // Sum manual unlinked ledger entries that reference debtId
+  const manualPaidAllTime: Record<string, number> = {};
+  const manualPaidActiveMonth: Record<string, number> = {};
+  for (const [mk, mRec] of Object.entries(monthsMap || {})) {
+    for (const entry of mRec.entries || []) {
+      if (!entry.debtId || linkedIds.has(entry.id)) continue;
+      if (entry.type === 'expense' || entry.type === 'income') {
+        manualPaidAllTime[entry.debtId] = round2(
+          (manualPaidAllTime[entry.debtId] || 0) + entry.amount
+        );
+        if (activeMonthKey && mk === activeMonthKey) {
+          manualPaidActiveMonth[entry.debtId] = round2(
+            (manualPaidActiveMonth[entry.debtId] || 0) + entry.amount
+          );
+        }
+      }
+    }
+  }
+
+  const priorityRank: Record<DebtPriority, number> = {
+    urgente: 0,
+    alta: 1,
+    media: 2,
+    baja: 3,
+  };
+
+  const items: DebtComputedMetrics[] = debts
+    .map((debt) => {
+      let increased = 0;
+      let evPaid = 0;
+      let evPaidThisMonth = 0;
+      let forgiven = 0;
+
+      for (const ev of debt.events || []) {
+        const amt = round2(Math.max(0, Number(ev.amount) || 0));
+        if (ev.kind === 'increase') {
+          increased = round2(increased + amt);
+        } else if (ev.kind === 'forgiven') {
+          forgiven = round2(forgiven + amt);
+        } else if (ev.kind === 'payment') {
+          evPaid = round2(evPaid + amt);
+          if (activeMonthKey && ev.date.startsWith(activeMonthKey)) {
+            evPaidThisMonth = round2(evPaidThisMonth + amt);
+          }
+        }
+      }
+
+      const totalAgreed = round2(Math.max(0, (Number(debt.principalAmount) || 0) + increased));
+      const totalPaidOrCollected = round2(evPaid + (manualPaidAllTime[debt.id] || 0));
+      const paidThisMonth = round2(evPaidThisMonth + (manualPaidActiveMonth[debt.id] || 0));
+      const remainingBalance = round2(
+        Math.max(0, totalAgreed - totalPaidOrCollected - forgiven)
+      );
+      const isSettled = totalAgreed > 0 && remainingBalance <= 0.009;
+      const progressPercent =
+        totalAgreed > 0
+          ? Math.min(100, Math.round(((totalPaidOrCollected + forgiven) / totalAgreed) * 100))
+          : 0;
+
+      let daysUntilDue: number | null = null;
+      let dueStatus: DebtDueStatus = 'no_date';
+
+      if (isSettled) {
+        dueStatus = 'settled';
+      } else if (debt.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(debt.dueDate)) {
+        const dueMs = Date.parse(`${debt.dueDate}T00:00:00Z`);
+        if (Number.isFinite(dueMs)) {
+          daysUntilDue = Math.round((dueMs - todayMs) / (1000 * 60 * 60 * 24));
+          if (daysUntilDue < 0) {
+            dueStatus = 'overdue';
+          } else if (daysUntilDue <= 7) {
+            dueStatus = 'due_soon';
+          } else {
+            dueStatus = 'on_track';
+          }
+        }
+      }
+
+      return {
+        debt,
+        totalAgreed,
+        totalPaidOrCollected,
+        totalForgiven: forgiven,
+        paidThisMonth,
+        remainingBalance,
+        progressPercent,
+        isSettled,
+        dueStatus,
+        daysUntilDue,
+      };
+    })
+    .sort((a, b) => {
+      if (a.isSettled !== b.isSettled) return a.isSettled ? 1 : -1;
+      if (a.dueStatus === 'overdue' && b.dueStatus !== 'overdue') return -1;
+      if (b.dueStatus === 'overdue' && a.dueStatus !== 'overdue') return 1;
+      return (priorityRank[a.debt.priority] ?? 2) - (priorityRank[b.debt.priority] ?? 2);
+    });
+
+  const byId: Record<string, DebtComputedMetrics> = {};
+  let totalPayableRemaining = 0;
+  let totalPayablePaid = 0;
+  let totalPayableMonthlyTarget = 0;
+  let payablePaidThisMonth = 0;
+  let activePayableCount = 0;
+
+  let totalReceivableRemaining = 0;
+  let totalReceivableCollected = 0;
+  let activeReceivableCount = 0;
+
+  let settledCount = 0;
+  let overdueCount = 0;
+  let dueSoonCount = 0;
+
+  for (const item of items) {
+    byId[item.debt.id] = item;
+    if (item.isSettled) {
+      settledCount += 1;
+    } else if (item.debt.active) {
+      if (item.dueStatus === 'overdue') overdueCount += 1;
+      if (item.dueStatus === 'due_soon') dueSoonCount += 1;
+    }
+
+    if (item.debt.kind === 'receivable') {
+      totalReceivableCollected = round2(totalReceivableCollected + item.totalPaidOrCollected);
+      if (item.debt.active && !item.isSettled) {
+        totalReceivableRemaining = round2(totalReceivableRemaining + item.remainingBalance);
+        activeReceivableCount += 1;
+      }
+    } else {
+      totalPayablePaid = round2(totalPayablePaid + item.totalPaidOrCollected);
+      payablePaidThisMonth = round2(payablePaidThisMonth + item.paidThisMonth);
+      if (item.debt.active && !item.isSettled) {
+        totalPayableRemaining = round2(totalPayableRemaining + item.remainingBalance);
+        totalPayableMonthlyTarget = round2(
+          totalPayableMonthlyTarget + Math.min(item.remainingBalance, item.debt.monthlyTarget || 0)
+        );
+        activePayableCount += 1;
+      }
+    }
+  }
+
+  return {
+    items,
+    byId,
+    totalPayableRemaining,
+    totalPayablePaid,
+    totalPayableMonthlyTarget,
+    payablePaidThisMonth,
+    activePayableCount,
+    totalReceivableRemaining,
+    totalReceivableCollected,
+    activeReceivableCount,
+    netDebtPosition: round2(totalReceivableRemaining - totalPayableRemaining),
+    settledCount,
+    overdueCount,
+    dueSoonCount,
+  };
+}
+
 export function hasRealUserData(db: AppDatabase): boolean {
   if (db.isDemoActive) return false;
   if (db.exchangeControl) {
@@ -877,6 +1089,7 @@ export function hasRealUserData(db: AppDatabase): boolean {
   for (const ws of workspaces) {
     if ((ws.currentSalary || 0) > 0) return true;
     if (ws.investments && ws.investments.length > 0) return true;
+    if (ws.debts && ws.debts.length > 0) return true;
     for (const m of Object.values(ws.months || {})) {
       if ((m.salary || 0) > 0 || (m.carryover || 0) !== 0) return true;
       if (m.entries && m.entries.length > 0) return true;

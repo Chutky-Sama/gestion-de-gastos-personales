@@ -2,6 +2,9 @@ import { HogarCategoryDef } from '../shared/hogarCategories';
 import {
   AppDatabase,
   AutoBackupConfig,
+  DebtEventKind,
+  DebtKind,
+  DebtPriority,
   EntryType,
   InvestmentCategory,
   InvestmentEventKind,
@@ -259,6 +262,7 @@ export const api = {
       division: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -286,6 +290,7 @@ export const api = {
       division?: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -402,6 +407,82 @@ export const api = {
     const info = await getDesktopInfo();
     if (info.isDesktop) return desktopEngine.deleteInvestment(id);
     return requestJson<AppDatabase>(`/api/investments/${id}`, { method: 'DELETE' });
+  },
+
+  createDebt: async (payload: {
+    kind: DebtKind;
+    name: string;
+    counterparty: string;
+    principalAmount: number;
+    monthlyTarget?: number;
+    dueDate?: string;
+    priority?: DebtPriority;
+    notes?: string;
+    monthKey?: string;
+    syncInitialCashflow?: boolean;
+    paymentMethod?: PaymentMethod;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createDebt(payload);
+    return requestJson<AppDatabase>('/api/debts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateDebt: async (
+    id: string,
+    payload: {
+      name?: string;
+      counterparty?: string;
+      principalAmount?: number;
+      monthlyTarget?: number;
+      dueDate?: string | null;
+      priority?: DebtPriority;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateDebt(id, payload);
+    return requestJson<AppDatabase>(`/api/debts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  recordDebtEvent: async (
+    id: string,
+    payload: {
+      kind: DebtEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.recordDebtEvent(id, payload);
+    return requestJson<AppDatabase>(`/api/debts/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteDebtEvent: async (id: string, eventId: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteDebtEvent(id, eventId);
+    return requestJson<AppDatabase>(`/api/debts/${id}/events/${eventId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteDebt: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteDebt(id);
+    return requestJson<AppDatabase>(`/api/debts/${id}`, { method: 'DELETE' });
   },
 
   updateExchangeRate: async (payload: {

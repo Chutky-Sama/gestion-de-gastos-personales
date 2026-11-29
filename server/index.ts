@@ -7,16 +7,21 @@ import {
   appendHistoryCore,
   applyAddEntry,
   applyAdjustBalance,
+  applyCreateDebt,
   applyCreateInvestment,
+  applyDeleteDebt,
+  applyDeleteDebtEvent,
   applyDeleteEntry,
   applyDeleteInvestment,
   applyDeleteInvestmentEvent,
   applyEnsureMonth,
   applyExecuteCurrencyExchange,
   applyExitDemoReset,
+  applyRecordDebtEvent,
   applyRecordInvestmentEvent,
   applySelectCurrency,
   applyStartOneTimeDemo,
+  applyUpdateDebt,
   applyUpdateEnabledCurrencies,
   applyUpdateEntry,
   applyUpdateExchangeRate,
@@ -115,6 +120,26 @@ async function startServer() {
 
   app.delete('/api/investments/:id', (req, res) => {
     handleMutation(res, (db) => applyDeleteInvestment(db, req.params.id));
+  });
+
+  app.post('/api/debts', (req, res) => {
+    handleMutation(res, (db) => applyCreateDebt(db, req.body || {}));
+  });
+
+  app.put('/api/debts/:id', (req, res) => {
+    handleMutation(res, (db) => applyUpdateDebt(db, req.params.id, req.body || {}));
+  });
+
+  app.post('/api/debts/:id/events', (req, res) => {
+    handleMutation(res, (db) => applyRecordDebtEvent(db, req.params.id, req.body || {}));
+  });
+
+  app.delete('/api/debts/:id/events/:eventId', (req, res) => {
+    handleMutation(res, (db) => applyDeleteDebtEvent(db, req.params.id, req.params.eventId));
+  });
+
+  app.delete('/api/debts/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteDebt(db, req.params.id));
   });
 
   app.put('/api/exchange/rate', (req, res) => {

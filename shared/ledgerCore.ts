@@ -17,6 +17,11 @@ import { HogarCategoryDef } from './hogarCategories';
 import {
   AppDatabase,
   CurrencyLedgerWorkspace,
+  DebtDefinition,
+  DebtEventKind,
+  DebtEventRecord,
+  DebtKind,
+  DebtPriority,
   EntryType,
   ExchangeControlState,
   HistoricalEvent,
@@ -103,6 +108,7 @@ export function createEmptyCurrencyWorkspace(code: string): CurrencyLedgerWorksp
     currentSalaryTransferencia: 0,
     hasManutencionesDefault: false,
     investments: [],
+    debts: [],
     months: {
       [currentMonth]: createEmptyMonthCore(currentMonth, 0, 0, false),
     },
@@ -159,6 +165,7 @@ export function createInitialDatabaseCore(opts?: {
       hasManutencionesDefault: false,
     },
     investments: cupWs.investments,
+    debts: cupWs.debts,
     months: cupWs.months,
     currencyWorkspaces: {
       CUP: cupWs,
@@ -212,7 +219,11 @@ export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
   ws.currentSalary = db.profile.currentSalary;
   db.profile.hasManutencionesDefault = ws.hasManutencionesDefault;
 
+  if (!Array.isArray(ws.debts)) {
+    ws.debts = [];
+  }
   db.investments = ws.investments;
+  db.debts = ws.debts;
   db.months = ws.months;
   return db;
 }
@@ -300,6 +311,7 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
       currentSalaryTransferencia: round2(legacySalTr),
       hasManutencionesDefault: Boolean(db.profile.hasManutencionesDefault),
       investments: Array.isArray(db.investments) ? db.investments : [],
+      debts: Array.isArray(db.debts) ? db.debts : [],
       months: migratedMonths,
     };
 
@@ -308,8 +320,10 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
     }
   }
 
-  // Ensure enabled currencies exist in currencyWorkspaces
-  for (const code of db.profile.enabledCurrencies) {
+  // Ensure enabled currencies exist in currencyWorkspaces and all workspaces have arrays initialized
+  for (const code of Array.from(
+    new Set([...db.profile.enabledCurrencies, ...Object.keys(db.currencyWorkspaces)])
+  )) {
     if (!db.currencyWorkspaces[code]) {
       db.currencyWorkspaces[code] = createEmptyCurrencyWorkspace(code);
     } else {
@@ -317,6 +331,7 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
       const opt = findCurrencyOption(code);
       if (!ws.currencySymbol) ws.currencySymbol = opt.symbol;
       if (!Array.isArray(ws.investments)) ws.investments = [];
+      if (!Array.isArray(ws.debts)) ws.debts = [];
       if (!ws.months || typeof ws.months !== 'object') ws.months = {};
       for (const mk of Object.keys(ws.months)) {
         ws.months[mk] = normalizeMonthRecord(ws.months[mk]);
@@ -730,6 +745,7 @@ export function applyAddEntry(
     division: string;
     hogarCategoryId?: string;
     investmentId?: string;
+    debtId?: string;
     pillar?: KakeiboPillar;
     note?: string;
   }
@@ -790,6 +806,10 @@ export function applyAddEntry(
     division: targetDivision,
     hogarCategoryId: targetDivision === 'hogar' ? payload.hogarCategoryId : undefined,
     investmentId: targetDivision === 'inversiones' ? payload.investmentId : undefined,
+    debtId:
+      targetDivision === 'deudas' || payload.debtId
+        ? payload.debtId || undefined
+        : undefined,
     pillar:
       payload.pillar ||
       (isTraspaso
@@ -853,6 +873,7 @@ export function applyUpdateEntry(
     division?: string;
     hogarCategoryId?: string;
     investmentId?: string;
+    debtId?: string;
     pillar?: KakeiboPillar;
     note?: string;
   }
@@ -900,7 +921,13 @@ export function applyUpdateEntry(
           ? payload.hogarCategoryId || undefined
           : existing.hogarCategoryId
         : undefined,
-    investmentId: nextDivision === 'inversiones' ? payload.investmentId : undefined,
+    investmentId: nextDivision === 'inversiones' ? payload.investmentId ?? existing.investmentId : undefined,
+    debtId:
+      nextDivision === 'deudas'
+        ? payload.debtId !== undefined
+          ? payload.debtId || undefined
+          : existing.debtId
+        : undefined,
     pillar: payload.pillar ?? existing.pillar,
     note: typeof payload.note === 'string' ? payload.note.trim() || undefined : existing.note,
   };
@@ -931,6 +958,18 @@ export function applyDeleteEntry(db: AppDatabase, monthKey: string, entryId: str
       targetInv.currentEstimatedValue = round2(
         Math.max(0, (Number(targetInv.currentEstimatedValue) || 0) - removed.amount)
       );
+    }
+  }
+
+  // If this ledger entry was linked to an investment event or debt event, remove that linked event cleanly
+  for (const inv of ws.investments || []) {
+    if (Array.isArray(inv.events) && inv.events.some((ev) => ev.linkedEntryId === entryId)) {
+      inv.events = inv.events.filter((ev) => ev.linkedEntryId !== entryId);
+    }
+  }
+  for (const debt of ws.debts || []) {
+    if (Array.isArray(debt.events) && debt.events.some((ev) => ev.linkedEntryId === entryId)) {
+      debt.events = debt.events.filter((ev) => ev.linkedEntryId !== entryId);
     }
   }
 
@@ -1348,6 +1387,322 @@ export function applyDeleteInvestment(db: AppDatabase, id: string): AppDatabase 
   return syncActiveWorkspaceMirrors(db);
 }
 
+export function applyCreateDebt(
+  db: AppDatabase,
+  payload: {
+    kind: DebtKind;
+    name: string;
+    counterparty: string;
+    principalAmount: number;
+    monthlyTarget?: number;
+    dueDate?: string;
+    priority?: DebtPriority;
+    notes?: string;
+    monthKey?: string;
+    syncInitialCashflow?: boolean;
+    paymentMethod?: PaymentMethod;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!payload.name?.trim()) {
+    throw new Error('El concepto de la deuda o préstamo es obligatorio.');
+  }
+
+  const principal = round2(Math.max(0, Number(payload.principalAmount) || 0));
+  if (principal <= 0) {
+    throw new Error('El monto total debe ser mayor que cero.');
+  }
+
+  lockDemoIfRealMutation(db);
+  if (!Array.isArray(ws.debts)) ws.debts = [];
+
+  const nowIso = new Date().toISOString();
+  const kind: DebtKind = payload.kind === 'receivable' ? 'receivable' : 'payable';
+  const counterparty = payload.counterparty?.trim() || 'Sin especificar';
+  const monthlyTarget = round2(Math.max(0, Number(payload.monthlyTarget) || 0));
+  const priority: DebtPriority = payload.priority || 'media';
+
+  const debt: DebtDefinition = {
+    id: generateId(),
+    kind,
+    name: payload.name.trim(),
+    counterparty,
+    principalAmount: principal,
+    monthlyTarget,
+    dueDate:
+      payload.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(payload.dueDate)
+        ? payload.dueDate
+        : undefined,
+    priority,
+    notes: payload.notes?.trim() || undefined,
+    active: true,
+    createdAt: nowIso,
+    events: [],
+  };
+
+  ws.debts.push(debt);
+
+  // Optional: if the user lent money from their current cash/transfer today OR received borrowed cash today
+  if (payload.syncInitialCashflow) {
+    const targetMk = payload.monthKey || getCurrentMonthKey();
+    if (!ws.months[targetMk]) {
+      ws.months[targetMk] = createEmptyMonthCore(
+        targetMk,
+        ws.currentSalaryEfectivo,
+        ws.currentSalaryTransferencia,
+        ws.hasManutencionesDefault
+      );
+    }
+    const method: PaymentMethod =
+      payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+    const dateStr = getTodayDateString().startsWith(targetMk)
+      ? getTodayDateString()
+      : `${targetMk}-01`;
+
+    ws.months[targetMk].entries.push({
+      id: generateId(),
+      monthKey: targetMk,
+      date: dateStr,
+      createdAt: nowIso,
+      type: kind === 'receivable' ? 'expense' : 'income',
+      amount: principal,
+      paymentMethod: method,
+      concept:
+        kind === 'receivable'
+          ? `Préstamo entregado a ${counterparty}: ${debt.name}`
+          : `Préstamo recibido de ${counterparty}: ${debt.name}`,
+      division: 'general',
+      pillar: kind === 'receivable' ? 'patrimonio' : 'ingreso',
+      note: payload.notes?.trim() || undefined,
+    });
+    ws.months[targetMk].updatedAt = nowIso;
+  }
+
+  appendHistoryCore(db, {
+    monthKey: payload.monthKey,
+    currencyCode: ws.currencyCode,
+    eventType: 'debt_created',
+    title:
+      kind === 'payable'
+        ? `Nueva deuda registrada (${ws.currencyCode}): ${debt.name}`
+        : `Nueva cuenta por cobrar (${ws.currencyCode}): ${debt.name}`,
+    detail: `${kind === 'payable' ? 'Acreedor' : 'Deudor'}: ${counterparty} · Total: ${ws.currencySymbol}${principal.toFixed(2)}`,
+    amount: kind === 'payable' ? -principal : principal,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyUpdateDebt(
+  db: AppDatabase,
+  id: string,
+  payload: {
+    name?: string;
+    counterparty?: string;
+    principalAmount?: number;
+    monthlyTarget?: number;
+    dueDate?: string | null;
+    priority?: DebtPriority;
+    notes?: string;
+    active?: boolean;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.debts)) ws.debts = [];
+  const debt = ws.debts.find((d) => d.id === id);
+  if (!debt) throw new Error('Registro de deuda no encontrado.');
+
+  lockDemoIfRealMutation(db);
+
+  if (typeof payload.name === 'string' && payload.name.trim()) debt.name = payload.name.trim();
+  if (typeof payload.counterparty === 'string') {
+    debt.counterparty = payload.counterparty.trim() || 'Sin especificar';
+  }
+  if (payload.principalAmount !== undefined) {
+    debt.principalAmount = round2(Math.max(0.01, Number(payload.principalAmount) || 0));
+  }
+  if (payload.monthlyTarget !== undefined) {
+    debt.monthlyTarget = round2(Math.max(0, Number(payload.monthlyTarget) || 0));
+  }
+  if (payload.dueDate !== undefined) {
+    if (!payload.dueDate) {
+      delete debt.dueDate;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(payload.dueDate)) {
+      debt.dueDate = payload.dueDate;
+    }
+  }
+  if (payload.priority) debt.priority = payload.priority;
+  if (payload.notes !== undefined) debt.notes = payload.notes.trim() || undefined;
+  if (typeof payload.active === 'boolean') debt.active = payload.active;
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyRecordDebtEvent(
+  db: AppDatabase,
+  id: string,
+  payload: {
+    kind: DebtEventKind;
+    amount: number;
+    date?: string;
+    monthKey?: string;
+    paymentMethod?: PaymentMethod;
+    syncToLedger?: boolean;
+    note?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.debts)) ws.debts = [];
+  const debt = ws.debts.find((d) => d.id === id);
+  if (!debt) throw new Error('Registro de deuda no encontrado.');
+
+  const amt = round2(Math.max(0, Number(payload.amount) || 0));
+  if (amt <= 0) throw new Error('El monto debe ser mayor que cero.');
+
+  lockDemoIfRealMutation(db);
+
+  const nowIso = new Date().toISOString();
+  const dateStr =
+    typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)
+      ? payload.date
+      : getTodayDateString();
+  const targetMk = payload.monthKey || dateStr.slice(0, 7) || getCurrentMonthKey();
+  const method: PaymentMethod =
+    payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+
+  if (!Array.isArray(debt.events)) debt.events = [];
+
+  let linkedEntryId: string | undefined;
+  let linkedMonthKey: string | undefined;
+
+  if (payload.kind === 'payment' && payload.syncToLedger) {
+    if (!ws.months[targetMk]) {
+      ws.months[targetMk] = createEmptyMonthCore(
+        targetMk,
+        ws.currentSalaryEfectivo,
+        ws.currentSalaryTransferencia,
+        ws.hasManutencionesDefault
+      );
+    }
+
+    const isPayable = debt.kind === 'payable';
+    const ledgerEntry: LedgerEntry = {
+      id: generateId(),
+      monthKey: targetMk,
+      date: dateStr,
+      createdAt: nowIso,
+      type: isPayable ? 'expense' : 'income',
+      amount: amt,
+      paymentMethod: method,
+      concept: isPayable
+        ? `Abono a deuda (${debt.name} · ${debt.counterparty})${payload.note?.trim() ? ` — ${payload.note.trim()}` : ''}`
+        : `Cobro recibido (${debt.name} · ${debt.counterparty})${payload.note?.trim() ? ` — ${payload.note.trim()}` : ''}`,
+      division: isPayable ? 'deudas' : 'general',
+      debtId: debt.id,
+      pillar: isPayable ? 'patrimonio' : 'ingreso',
+      note: payload.note?.trim() || undefined,
+    };
+
+    ws.months[targetMk].entries.push(ledgerEntry);
+    ws.months[targetMk].updatedAt = nowIso;
+    linkedEntryId = ledgerEntry.id;
+    linkedMonthKey = targetMk;
+  }
+
+  const evRec: DebtEventRecord = {
+    id: generateId(),
+    date: dateStr,
+    createdAt: nowIso,
+    kind: payload.kind,
+    amount: amt,
+    paymentMethod: payload.kind === 'payment' ? method : undefined,
+    syncedToLedger: Boolean(linkedEntryId),
+    linkedMonthKey,
+    linkedEntryId,
+    note: payload.note?.trim() || undefined,
+  };
+
+  debt.events.unshift(evRec);
+
+  const actionTitle =
+    payload.kind === 'payment'
+      ? debt.kind === 'payable'
+        ? `Abono pagado en ${debt.name}: -${ws.currencySymbol}${amt.toFixed(2)}`
+        : `Cobro recibido en ${debt.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
+      : payload.kind === 'increase'
+        ? `Ampliación en ${debt.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
+        : `Descuento / ajuste en ${debt.name}: ${ws.currencySymbol}${amt.toFixed(2)}`;
+
+  appendHistoryCore(db, {
+    monthKey: targetMk,
+    currencyCode: ws.currencyCode,
+    eventType: 'debt_event',
+    title: actionTitle,
+    detail: `${debt.counterparty}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`,
+    amount: debt.kind === 'payable' && payload.kind === 'payment' ? -amt : amt,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteDebtEvent(
+  db: AppDatabase,
+  id: string,
+  eventId: string
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.debts)) ws.debts = [];
+  const debt = ws.debts.find((d) => d.id === id);
+  if (!debt || !Array.isArray(debt.events)) throw new Error('Evento no encontrado.');
+
+  const ev = debt.events.find((x) => x.id === eventId);
+  if (!ev) throw new Error('Evento no encontrado.');
+
+  lockDemoIfRealMutation(db);
+
+  debt.events = debt.events.filter((x) => x.id !== eventId);
+
+  if (ev.syncedToLedger && ev.linkedMonthKey && ev.linkedEntryId) {
+    const mRec = ws.months[ev.linkedMonthKey];
+    if (mRec) {
+      mRec.entries = mRec.entries.filter((e) => e.id !== ev.linkedEntryId);
+      mRec.updatedAt = new Date().toISOString();
+    }
+  }
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteDebt(db: AppDatabase, id: string): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.debts)) ws.debts = [];
+  const debt = ws.debts.find((d) => d.id === id);
+  if (!debt) throw new Error('Registro de deuda no encontrado.');
+
+  lockDemoIfRealMutation(db);
+
+  const hasLinkedEntries =
+    Object.values(ws.months).some((m) => m.entries.some((e) => e.debtId === id)) ||
+    Boolean(debt.events && debt.events.length > 0);
+
+  if (hasLinkedEntries) {
+    debt.active = false;
+  } else {
+    ws.debts = ws.debts.filter((d) => d.id !== id);
+  }
+
+  appendHistoryCore(db, {
+    currencyCode: ws.currencyCode,
+    eventType: 'debt_removed',
+    title: `${debt.kind === 'payable' ? 'Deuda' : 'Cuenta por cobrar'} retirada (${ws.currencyCode}): ${debt.name}`,
+    detail: hasLinkedEntries
+      ? 'Archivada conservando el historial de abonos.'
+      : 'Eliminada del listado.',
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
 export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
   if (!canStartDemo(db)) {
     throw new Error(
@@ -1411,6 +1766,58 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         expectedRoiPercent: 10,
         maxAcceptableLossPercent: 5,
         events: [],
+      },
+    ],
+    debts: [
+      {
+        id: generateId(),
+        kind: 'payable',
+        name: 'Compra de equipo / teléfono a plazos',
+        counterparty: 'Alejandro (Proveedor)',
+        principalAmount: 6000,
+        monthlyTarget: 1500,
+        dueDate: `${dayPrefix}-28`,
+        priority: 'alta',
+        notes: '4 cuotas mensuales de $1,500 CUP',
+        active: true,
+        createdAt: now,
+        events: [
+          {
+            id: generateId(),
+            date: `${dayPrefix}-03`,
+            createdAt: now,
+            kind: 'payment',
+            amount: 1500,
+            paymentMethod: 'transferencia',
+            syncedToLedger: false,
+            note: 'Primera cuota pagada',
+          },
+        ],
+      },
+      {
+        id: generateId(),
+        kind: 'receivable',
+        name: 'Préstamo personal entregado',
+        counterparty: 'Marcos (Primo)',
+        principalAmount: 3500,
+        monthlyTarget: 0,
+        dueDate: `${dayPrefix}-25`,
+        priority: 'media',
+        notes: 'Acordó devolverlo antes de fin de mes en efectivo',
+        active: true,
+        createdAt: now,
+        events: [
+          {
+            id: generateId(),
+            date: `${dayPrefix}-07`,
+            createdAt: now,
+            kind: 'payment',
+            amount: 1000,
+            paymentMethod: 'efectivo',
+            syncedToLedger: false,
+            note: 'Adelanto en efectivo',
+          },
+        ],
       },
     ],
     months: {
@@ -1568,6 +1975,32 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         createdAt: now,
       },
     ],
+    debts: [
+      {
+        id: generateId(),
+        kind: 'receivable',
+        name: 'Préstamo para encargo exterior',
+        counterparty: 'Primo Marcos',
+        principalAmount: 60,
+        monthlyTarget: 30,
+        priority: 'media',
+        notes: 'Devolverá en dos partes de 30 USD',
+        active: true,
+        createdAt: now,
+        events: [
+          {
+            id: generateId(),
+            date: `${dayPrefix}-04`,
+            createdAt: now,
+            kind: 'payment',
+            amount: 20,
+            paymentMethod: 'efectivo',
+            syncedToLedger: false,
+            note: 'Adelanto recibido antes de abrir mes',
+          },
+        ],
+      },
+    ],
     months: {
       [monthKey]: {
         monthKey,
@@ -1633,6 +2066,7 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
       hasManutencionesDefault: true,
     },
     investments: cupWs.investments,
+    debts: cupWs.debts,
     months: cupWs.months,
     currencyWorkspaces: {
       CUP: cupWs,

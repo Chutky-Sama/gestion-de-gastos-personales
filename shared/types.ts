@@ -92,6 +92,43 @@ export interface InvestmentDefinition {
   events?: InvestmentEventRecord[];
 }
 
+export type DebtKind = 'payable' | 'receivable'; // payable = Yo debo · receivable = Me deben
+
+export type DebtPriority = 'baja' | 'media' | 'alta' | 'urgente';
+
+export type DebtEventKind =
+  | 'payment'   // Abono pagado (en payable) o cobro recibido (en receivable)
+  | 'increase'  // Nuevo préstamo / recargo sumado al monto total
+  | 'forgiven'; // Descuento, perdón o ajuste a la baja del saldo pendiente
+
+export interface DebtEventRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string;
+  kind: DebtEventKind;
+  amount: number;
+  paymentMethod?: PaymentMethod;
+  syncedToLedger?: boolean;
+  linkedMonthKey?: string;
+  linkedEntryId?: string;
+  note?: string;
+}
+
+export interface DebtDefinition {
+  id: string;
+  kind: DebtKind;
+  name: string;             // Concepto (ej. "Compra de refrigerador", "Préstamo efectivo")
+  counterparty: string;     // Persona o entidad (ej. "Carlos", "Tienda", "Hermano")
+  principalAmount: number;  // Monto inicial acordado
+  monthlyTarget: number;    // Cuota mensual sugerida (0 si es pago libre)
+  dueDate?: string;         // Fecha límite opcional YYYY-MM-DD
+  priority: DebtPriority;
+  notes?: string;
+  active: boolean;          // false si fue archivada
+  createdAt: string;
+  events?: DebtEventRecord[];
+}
+
 export interface CustomEnvelope {
   id: string;
   name: string;
@@ -114,6 +151,7 @@ export interface LedgerEntry {
   division: DivisionId;
   hogarCategoryId?: string;              // Categoría visual de Gastos del Hogar (estilo Mis Gastos)
   investmentId?: string;
+  debtId?: string;                       // Vinculación opcional a una deuda o cuenta por cobrar
   pillar: KakeiboPillar;
   note?: string;
 }
@@ -169,6 +207,7 @@ export interface CurrencyLedgerWorkspace {
   currentSalaryTransferencia: number;
   hasManutencionesDefault: boolean;
   investments: InvestmentDefinition[];
+  debts: DebtDefinition[];
   months: Record<string, MonthRecord>;
 }
 
@@ -184,6 +223,9 @@ export interface HistoricalEvent {
     | 'investment_created'
     | 'investment_removed'
     | 'investment_event'
+    | 'debt_created'
+    | 'debt_event'
+    | 'debt_removed'
     | 'balance_adjusted'
     | 'channel_transfer'
     | 'exchange_rate_updated'
@@ -261,6 +303,7 @@ export interface AppDatabase {
   profile: UserProfile;
   // Active currency mirror fields for convenient reading
   investments: InvestmentDefinition[];
+  debts: DebtDefinition[];
   months: Record<string, MonthRecord>;
   // Multi-currency parallel workspaces (CUP, USD, MLC, EUR, etc.)
   currencyWorkspaces: Record<string, CurrencyLedgerWorkspace>;
