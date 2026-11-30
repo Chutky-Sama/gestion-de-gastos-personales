@@ -621,10 +621,9 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                 <Banknote size={12} /> Efectivo
               </div>
               <div
-                className={`mono ${
+                className={`mono channel-mini-amount ${
                   summary.currentEfectivoBalance < 0 ? 'text-magenta' : 'text-emerald'
                 }`}
-                style={{ fontWeight: 700, fontSize: '0.92rem' }}
               >
                 {formatMoney(summary.currentEfectivoBalance, currencySymbol)}
               </div>
@@ -639,10 +638,9 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                 <Smartphone size={12} /> Transf.
               </div>
               <div
-                className={`mono ${
+                className={`mono channel-mini-amount ${
                   summary.currentTransferenciaBalance < 0 ? 'text-magenta' : 'text-violet'
                 }`}
-                style={{ fontWeight: 700, fontSize: '0.92rem' }}
               >
                 {formatMoney(summary.currentTransferenciaBalance, currencySymbol)}
               </div>
@@ -693,18 +691,18 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              style={{ padding: '3px 8px', fontSize: '0.72rem' }}
+              style={{ padding: '2px 8px', fontSize: '0.71rem' }}
               onClick={() => setShowEnvelopeDetails((v) => !v)}
             >
-              {showEnvelopeDetails ? 'Ocultar detalle' : 'Ver detalle'}
+              {showEnvelopeDetails ? 'Ocultar' : 'Detalle'}
             </button>
           </div>
-          <div className="kpi-value text-violet">
+          <div className="kpi-value text-violet" title={formatMoney(summary.committedBudgetTotal, currencySymbol)}>
             {formatMoney(summary.committedBudgetTotal, currencySymbol)}
           </div>
           <div className="kpi-sub">
             <span>
-              Gastado total:{' '}
+              Gastado:{' '}
               <strong className="mono">
                 {formatMoney(summary.totalOutflowAll, currencySymbol)}
               </strong>
@@ -740,9 +738,14 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                   ? 'text-emerald'
                   : ''
             }`}
+            title={
+              summary.budgetDeficit > 0
+                ? formatMoney(-summary.budgetDeficit, currencySymbol)
+                : formatMoney(summary.pocketMoneyRemaining, currencySymbol)
+            }
           >
             {summary.budgetDeficit > 0
-              ? `-${formatMoney(summary.budgetDeficit, currencySymbol)}`
+              ? formatMoney(-summary.budgetDeficit, currencySymbol)
               : formatMoney(summary.pocketMoneyRemaining, currencySymbol)}
           </div>
           <div className="kpi-sub">
@@ -931,15 +934,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
         <form onSubmit={handleSubmitEntry}>
           {entryMode === 'channel_transfer' ? (
             <div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.5fr 1fr 1.25fr 1.4fr 0.95fr auto',
-                  gap: '12px',
-                  alignItems: 'end',
-                }}
-                className="composer-transfer-grid"
-              >
+              <div className="composer-transfer-grid">
                 <div>
                   <label className="field-label">Dirección del cambio</label>
                   <select
@@ -1546,19 +1541,19 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               <tr>
                 <th>Fecha</th>
                 <th>Concepto</th>
-                <th>Sobre / Categoría</th>
+                <th>Categoría</th>
                 <th>Vía</th>
                 <th className="num-col">Monto</th>
                 <th className="num-col" style={{ color: 'var(--neon-emerald)' }}>
-                  Saldo Efectivo
+                  Efectivo
                 </th>
                 <th className="num-col" style={{ color: 'var(--neon-violet)' }}>
-                  Saldo Transf.
+                  Transf.
                 </th>
                 <th className="num-col" style={{ color: 'var(--neon-cyan)' }}>
-                  Total General
+                  Total
                 </th>
-                <th style={{ textAlign: 'right' }}>Acciones</th>
+                <th style={{ textAlign: 'right' }} aria-label="Acciones" />
               </tr>
             </thead>
             <tbody>

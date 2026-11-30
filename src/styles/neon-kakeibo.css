@@ -1696,11 +1696,11 @@ textarea {
 /* Responsive Breakpoints */
 @media (max-width: 1140px) {
   .hero-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .composer-grid,
   .composer-transfer-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .two-col-grid {
     grid-template-columns: 1fr;
@@ -2476,7 +2476,7 @@ textarea {
   }
   .composer-grid,
   .composer-transfer-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: 1fr;
   }
   .weeks-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -3586,6 +3586,262 @@ input[type='number'].neon-input {
     color: #0f172a !important;
   }
 }
+
+/* ============================================================================
+   App-Wide Panel & Number Containment (Zero Text/Currency Overflow Anywhere)
+   ============================================================================ */
+
+/* Prevent any grid child from expanding past its assigned column track */
+.hero-grid > *,
+.debts-kpi-grid > *,
+.inv-kpi-grid > *,
+.envelopes-grid > *,
+.two-col-grid > *,
+.composer-grid > *,
+.composer-transfer-grid > *,
+.channel-mini-grid > *,
+.debt-numbers-row > *,
+.weeks-grid > *,
+.autobackup-grid > *,
+.debts-cards-grid > *,
+.debts-form-grid > *,
+.investments-grid > *,
+.leak-detector-grid > *,
+.fixed-bills-grid > *,
+.merch-draft-buy-row-top > *,
+.merch-draft-buy-row-nums > * {
+  min-width: 0;
+}
+
+/* Balanced 4-card KPI rows with sidebar-aware padding & fluid monospace numbers */
+.app-sidebar {
+  width: 248px;
+}
+
+@media (max-width: 1400px) {
+  .app-main-area {
+    padding: 20px 20px 56px;
+  }
+}
+
+.hero-grid,
+.debts-kpi-grid,
+.inv-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hero-grid > .neon-card,
+.debts-kpi-grid > .neon-card {
+  padding: 15px 16px;
+}
+
+.kpi-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin-bottom: 8px;
+}
+
+.kpi-label {
+  flex: 1 1 auto;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.kpi-header .btn,
+.kpi-header .icon-btn,
+.kpi-header svg {
+  flex-shrink: 0;
+}
+
+.kpi-value,
+.inv-kpi-main {
+  font-size: clamp(1.12rem, 1.35vw, 1.48rem);
+  line-height: 1.22;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-sub,
+.kpi-subrow {
+  font-size: 0.76rem;
+  gap: 3px 10px;
+  line-height: 1.35;
+}
+
+.kpi-sub > span,
+.kpi-subrow > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.mono {
+  white-space: nowrap;
+}
+
+/* Efectivo & Transf. mini boxes inside Saldo Disponible */
+.channel-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.channel-mini-box {
+  padding: 6px 8px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+
+.channel-mini-amount {
+  font-weight: 700;
+  font-size: 0.83rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Debt, Investment & Savings Goal 3-number rows & titles */
+.debt-card-top > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.debt-numbers-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.debt-numbers-row strong {
+  display: block;
+  font-size: clamp(0.8rem, 0.96vw, 0.94rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quick Entry Composer & Channel Transfer Composer */
+.composer-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.85fr)
+    minmax(0, 1fr)
+    minmax(0, 1.25fr)
+    minmax(0, 1.3fr)
+    minmax(0, 1.05fr)
+    auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.composer-transfer-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.5fr)
+    minmax(0, 1fr)
+    minmax(0, 1.25fr)
+    minmax(0, 1.35fr)
+    minmax(0, 0.95fr)
+    auto;
+  gap: 10px;
+  align-items: end;
+}
+
+/* Parallel Ledger Table: compact horizontal rhythm so all 9 columns fit on 1225px+ */
+.ledger-table {
+  font-size: 0.81rem;
+}
+
+.ledger-table th {
+  padding: 9px 8px;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.ledger-table td {
+  padding: 9px 8px;
+}
+
+.ledger-table td:nth-child(2) {
+  min-width: 130px;
+  max-width: 260px;
+  overflow-wrap: break-word;
+}
+
+/* Multi-column layouts across Envelopes, Reports, Exchange & History */
+.envelopes-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.two-col-grid {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+}
+
+.weeks-grid {
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+}
+
+.autobackup-grid {
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+}
+
+/* Sidebar-aware responsive breakpoints (accounting for 248px left sidebar) */
+@media (max-width: 1420px) {
+  .composer-grid,
+  .composer-transfer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1320px) {
+  .reports-donut-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1140px) {
+  .hero-grid,
+  .debts-kpi-grid,
+  .inv-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .two-col-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1080px) {
+  .envelopes-grid {
+    grid-template-columns: 1fr;
+  }
+  .composer-grid,
+  .composer-transfer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .hero-grid,
+  .debts-kpi-grid,
+  .inv-kpi-grid,
+  .composer-grid,
+  .composer-transfer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 
