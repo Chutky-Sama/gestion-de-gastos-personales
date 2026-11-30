@@ -1,10 +1,12 @@
 import {
   appendHistoryCore,
   applyAddEntry,
+  applyAddSplitEntry,
   applyAdjustBalance,
   applyCreateDebt,
   applyCreateFixedBill,
   applyCreateInvestment,
+  applyCreateQuickPreset,
   applyCreateSavingsGoal,
   applyDeleteDebt,
   applyDeleteDebtEvent,
@@ -12,6 +14,7 @@ import {
   applyDeleteFixedBill,
   applyDeleteInvestment,
   applyDeleteInvestmentEvent,
+  applyDeleteQuickPreset,
   applyDeleteSavingsGoal,
   applyDeleteSavingsGoalEvent,
   applyEnsureMonth,
@@ -279,6 +282,8 @@ export const desktopEngine = {
       unitPriceInSaleCurrency?: number;
       amountInSaleCurrency?: number;
       exchangeRateUsed?: number;
+      restockUnitCost?: number;
+      restockExtraCost?: number;
       note?: string;
     }
   ) => {
@@ -521,5 +526,42 @@ export const desktopEngine = {
       detail: 'Se importó el registro histórico completo de la libreta.',
     });
     return saveDesktopDb(incoming);
+  },
+
+  addSplitEntry: async (
+    monthKey: string,
+    payload: {
+      date?: string;
+      type: 'expense' | 'income';
+      efectivoAmount: number;
+      transferenciaAmount: number;
+      concept: string;
+      division?: string;
+      hogarCategoryId?: string;
+      investmentId?: string;
+      debtId?: string;
+      pillar?: KakeiboPillar;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyAddSplitEntry(db, monthKey, payload));
+  },
+
+  createQuickPreset: async (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateQuickPreset(db, payload));
+  },
+
+  deleteQuickPreset: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteQuickPreset(db, id));
   },
 };

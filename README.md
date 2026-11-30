@@ -42,13 +42,17 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
   * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
   * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
+* **Pago Mixto y Fichas Rápidas Cotidianas (`v2.8.0` · `Libro Diario`):**
+  * **Pago Mixto (`Efectivo + Transferencia` a la vez):** Registra en una sola operación compras o cobros pagados una parte en Efectivo y el resto por Transferencia, reflejando ambos canales con precisión matemática.
+  * **Fichas Rápidas de Gastos Frecuentes (`1 clic`):** Guarda accesos directos (*Pasaje, Pan, Merienda, Recarga*) para autorrellenar concepto, apartado, categoría y vía en un toque.
+  * **Avisos Automáticos de Vencimiento al Abrir:** Barra discreta que te avisa si ya llegó la fecha de un Pago Fijo pendiente o si una Deuda / Cobro está próxima a vencer o vencida.
 * **Pagos Fijos del Mes en 1 Clic y Asistente de Inicio de Mes (`v2.7.0`):**
   * Configura plantillas de compromisos recurrentes (*Electricidad, Internet, Teléfono, Alquiler, Agua*) y págalos individualmente o en lote con **1 clic** cada mes sin volver a escribirlos.
   * **Asistente de Inicio de Mes:** Detecta meses recién abiertos con el saldo arrastrado listo para registrar salario o ajustar el presupuesto mensual al instante.
 * **Metas de Ahorro / Alcancías con Propósito (`v2.7.0`):**
   * Crea alcancías separadas por objetivo (*Fondo de Emergencia, Comprar Moto, Viaje, Reparaciones*) con fecha deseada, cálculo automático de ahorro mensual sugerido y vínculo opcional al `Libro Diario`.
-* **Inversiones con Desglose de Compra-Venta Multi-Moneda (`v2.6.0`–`v2.7.0`):**
-  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**, con campos numéricos amplios y sin flechas superpuestas.
+* **Inversiones con Desglose de Compra-Venta Multi-Moneda y Reabastecimiento (`v2.6.0`–`v2.8.0`):**
+  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**, además de botón **`+ Reabastecer`** para comprar nuevos lotes de mercancía sumando stock y recalculando costo ponderado sin perder historial.
   * **Simulador Instantáneo y Control de Stock:** Calcula al momento el costo real por unidad, margen de ganancia (`$` y `%`), unidades necesarias para recuperar la inversión, stock disponible en vivo, mermas y cobros reales en una o varias monedas con acreditación opcional al `Libro Diario` de la moneda cobrada.
   * Mantiene también el modo **Ahorro / Capital General** con niveles de riesgo, liquidez, ganancias, retiros y tope de pérdida.
 * **Centro de Informes, Detector de Fugas e Impresión PDF (`v2.7.0` · 100% Offline):**

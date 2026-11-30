@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Banknote,
+  Bell,
   BookOpen,
   CreditCard,
   Edit3,
@@ -26,6 +27,7 @@ import {
   computeAllTimeInvestmentTotals,
   computeDebtAnalytics,
   computeMonthSummary,
+  computeSmartReminders,
   formatMonthLabel,
   getCurrentMonthKey,
   getTodayDateString,
@@ -110,6 +112,7 @@ export const App: React.FC = () => {
   const [adjustDefaultChannel, setAdjustDefaultChannel] = useState<PaymentMethod>('efectivo');
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [confirmTopDemoExit, setConfirmTopDemoExit] = useState(false);
+  const [dismissedReminders, setDismissedReminders] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -212,6 +215,11 @@ export const App: React.FC = () => {
       activeWorkspace.debts || [],
       activeMonthKey
     );
+  }, [activeWorkspace, activeMonthKey]);
+
+  const smartReminders = useMemo(() => {
+    if (!activeWorkspace) return [];
+    return computeSmartReminders(activeWorkspace, activeMonthKey);
   }, [activeWorkspace, activeMonthKey]);
 
   const previousMonthKey = useMemo(() => {
@@ -689,6 +697,47 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {/* Avisos Automáticos de Vencimientos (Pagos Fijos y Deudas/Cobros) */}
+        {smartReminders.length > 0 && !dismissedReminders && (
+          <div className="smart-reminders-bar no-print">
+            <div className="smart-reminders-left">
+              <span className="smart-reminders-title">
+                <Bell size={15} className="text-amber" />
+                Avisos pendientes ({smartReminders.length}):
+              </span>
+
+              <div className="smart-reminders-chips">
+                {smartReminders.slice(0, 4).map((rem) => (
+                  <button
+                    key={rem.id}
+                    type="button"
+                    className={`smart-reminder-chip ${rem.severity}`}
+                    title={rem.detail}
+                    onClick={() => handleNavigateTab(rem.targetTab)}
+                  >
+                    <span>{rem.title}</span>
+                    {rem.amount !== undefined && rem.amount > 0 && (
+                      <strong className="mono">
+                        {formatMoney(rem.amount, currencySymbol)}
+                      </strong>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '3px 8px', fontSize: '0.73rem' }}
+              onClick={() => setDismissedReminders(true)}
+              title="Ocultar avisos durante esta sesión"
+            >
+              Ocultar
+            </button>
+          </div>
+        )}
+
         {/* Active View Content */}
         <main className="app-content-body">
           {activeTab === 'ledger' && (
@@ -698,6 +747,7 @@ export const App: React.FC = () => {
               investments={activeWorkspace.investments}
               debts={activeWorkspace.debts || []}
               fixedBills={activeWorkspace.fixedBills || []}
+              quickPresets={activeWorkspace.quickPresets || []}
               customHogarCategories={customHogarCategories}
               selectedDayFilter={selectedDayFilter}
               onClearDayFilter={() => setSelectedDayFilter(null)}
@@ -707,6 +757,21 @@ export const App: React.FC = () => {
                 const next = await api.addEntry(activeMonth.monthKey, payload);
                 setDb(next);
                 showToast('Movimiento registrado en la libreta');
+              }}
+              onAddSplitEntry={async (payload) => {
+                const next = await api.addSplitEntry(activeMonth.monthKey, payload);
+                setDb(next);
+                showToast('Operación mixta (Efectivo + Transferencia) registrada');
+              }}
+              onCreateQuickPreset={async (payload) => {
+                const next = await api.createQuickPreset(payload);
+                setDb(next);
+                showToast('Ficha rápida guardada');
+              }}
+              onDeleteQuickPreset={async (id) => {
+                const next = await api.deleteQuickPreset(id);
+                setDb(next);
+                showToast('Ficha rápida eliminada');
               }}
               onUpdateEntry={async (entryId, payload) => {
                 const next = await api.updateEntry(activeMonth.monthKey, entryId, payload);
@@ -893,6 +958,9 @@ export const App: React.FC = () => {
                   product_sale: payload.creditToLedger
                     ? `Venta registrada y acreditada en ${payload.saleCurrency || currencyCode}`
                     : 'Venta de producto registrada',
+                  product_restock: payload.creditToLedger
+                    ? `Stock reabastecido y compra descontada en ${payload.saleCurrency || currencyCode}`
+                    : 'Nuevo lote sumado al stock disponible',
                   product_shrinkage: 'Merma descontada del stock',
                 };
                 showToast(msgByKind[payload.kind]);

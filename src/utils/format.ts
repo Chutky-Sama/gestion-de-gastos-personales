@@ -220,6 +220,11 @@ export const INVESTMENT_EVENT_META: Record<
     badge: 'MERMA',
     tone: 'rose',
   },
+  product_restock: {
+    label: 'Recompra de Stock',
+    badge: 'RECOMPRA',
+    tone: 'cyan',
+  },
 };
 
 export function getDivisionLabel(

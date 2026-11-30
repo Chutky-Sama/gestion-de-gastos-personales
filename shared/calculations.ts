@@ -1936,3 +1936,105 @@ export function searchGlobalEntries(
   return { matches, totalsByCurrency };
 }
 
+export interface SmartReminderItem {
+  id: string;
+  severity: 'urgent' | 'soon';
+  targetTab: 'ledger' | 'debts';
+  title: string;
+  detail: string;
+  amount?: number;
+}
+
+export function computeSmartReminders(
+  workspace: CurrencyLedgerWorkspace,
+  activeMonthKey: string
+): SmartReminderItem[] {
+  const reminders: SmartReminderItem[] = [];
+  const todayStr = getTodayDateString();
+  const currentMk = getCurrentMonthKey();
+  const todayDay = parseInt(todayStr.slice(8, 10), 10) || 1;
+
+  // 1. Check pending Fixed Bills with dayOfMonth due or due within 3 days
+  const month = workspace.months[activeMonthKey];
+  if (month && activeMonthKey <= currentMk) {
+    const fbStatus = computeFixedBillsStatus(workspace.fixedBills || [], month);
+    for (const item of fbStatus.items) {
+      if (item.isPaid) continue;
+      const dom = item.bill.dayOfMonth;
+      if (!dom || dom < 1 || dom > 31) continue;
+
+      if (activeMonthKey < currentMk || dom < todayDay) {
+        reminders.push({
+          id: `fb_${item.bill.id}`,
+          severity: 'urgent',
+          targetTab: 'ledger',
+          title: `Pago fijo pendiente: ${item.bill.name}`,
+          detail: `Previsto para el día ${dom}. Ábrelo en Libro Diario para aplicarlo en 1 clic.`,
+          amount: item.bill.defaultAmount,
+        });
+      } else if (dom - todayDay <= 3) {
+        reminders.push({
+          id: `fb_${item.bill.id}`,
+          severity: 'soon',
+          targetTab: 'ledger',
+          title:
+            dom === todayDay
+              ? `Hoy toca pago fijo: ${item.bill.name}`
+              : `Próximo pago fijo: ${item.bill.name}`,
+          detail:
+            dom === todayDay
+              ? `Programado para hoy (día ${dom}).`
+              : `Vence en ${dom - todayDay} día(s) (día ${dom}).`,
+          amount: item.bill.defaultAmount,
+        });
+      }
+    }
+  }
+
+  // 2. Check Debts & Receivables overdue or due soon
+  const debtSum = computeDebtAnalytics(
+    workspace.months,
+    workspace.debts || [],
+    activeMonthKey
+  );
+  for (const dItem of debtSum.items) {
+    if (!dItem.debt.active || dItem.isSettled) continue;
+    if (dItem.dueStatus === 'overdue') {
+      const daysLate = Math.abs(dItem.daysUntilDue || 0);
+      reminders.push({
+        id: `debt_${dItem.debt.id}`,
+        severity: 'urgent',
+        targetTab: 'debts',
+        title: `${
+          dItem.debt.kind === 'payable' ? 'Deuda vencida' : 'Cobro vencido'
+        }: ${dItem.debt.name}`,
+        detail: `${dItem.debt.counterparty} · ${daysLate} día(s) de atraso.`,
+        amount: dItem.remainingBalance,
+      });
+    } else if (dItem.dueStatus === 'due_soon') {
+      const daysLeft = Math.max(0, dItem.daysUntilDue || 0);
+      reminders.push({
+        id: `debt_${dItem.debt.id}`,
+        severity: 'soon',
+        targetTab: 'debts',
+        title: `${
+          dItem.debt.kind === 'payable' ? 'Deuda próxima' : 'Cobro próximo'
+        }: ${dItem.debt.name}`,
+        detail:
+          daysLeft === 0
+            ? `Vence hoy (${dItem.debt.counterparty}).`
+            : `Vence en ${daysLeft} día(s) (${dItem.debt.counterparty}).`,
+        amount: dItem.remainingBalance,
+      });
+    }
+  }
+
+  reminders.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'urgent' ? -1 : 1;
+    return 0;
+  });
+
+  return reminders;
+}
+
+

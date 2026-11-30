@@ -6,10 +6,12 @@ import { createServer as createViteServer } from 'vite';
 import {
   appendHistoryCore,
   applyAddEntry,
+  applyAddSplitEntry,
   applyAdjustBalance,
   applyCreateDebt,
   applyCreateFixedBill,
   applyCreateInvestment,
+  applyCreateQuickPreset,
   applyCreateSavingsGoal,
   applyDeleteDebt,
   applyDeleteDebtEvent,
@@ -17,6 +19,7 @@ import {
   applyDeleteFixedBill,
   applyDeleteInvestment,
   applyDeleteInvestmentEvent,
+  applyDeleteQuickPreset,
   applyDeleteSavingsGoal,
   applyDeleteSavingsGoalEvent,
   applyEnsureMonth,
@@ -194,6 +197,20 @@ async function startServer() {
 
   app.delete('/api/goals/:id', (req, res) => {
     handleMutation(res, (db) => applyDeleteSavingsGoal(db, req.params.id));
+  });
+
+  app.post('/api/months/:monthKey/entries/split', (req, res) => {
+    handleMutation(res, (db) =>
+      applyAddSplitEntry(db, req.params.monthKey, req.body || {})
+    );
+  });
+
+  app.post('/api/quick-presets', (req, res) => {
+    handleMutation(res, (db) => applyCreateQuickPreset(db, req.body || {}));
+  });
+
+  app.delete('/api/quick-presets/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteQuickPreset(db, req.params.id));
   });
 
   app.put('/api/exchange/rate', (req, res) => {

@@ -44,6 +44,7 @@ import {
   MonthRecord,
   MonthReflection,
   PaymentMethod,
+  QuickExpensePreset,
   SavingsGoal,
   SavingsGoalColor,
   SavingsGoalEvent,
@@ -240,10 +241,14 @@ export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
   if (!Array.isArray(ws.savingsGoals)) {
     ws.savingsGoals = [];
   }
+  if (!Array.isArray(ws.quickPresets)) {
+    ws.quickPresets = [];
+  }
   db.investments = ws.investments;
   db.debts = ws.debts;
   db.fixedBills = ws.fixedBills;
   db.savingsGoals = ws.savingsGoals;
+  db.quickPresets = ws.quickPresets;
   db.months = ws.months;
   return db;
 }
@@ -1369,6 +1374,8 @@ export function applyRecordInvestmentEvent(
     unitPriceInSaleCurrency?: number;
     amountInSaleCurrency?: number;
     exchangeRateUsed?: number;
+    restockUnitCost?: number;
+    restockExtraCost?: number;
     note?: string;
   }
 ): AppDatabase {
@@ -1393,6 +1400,11 @@ export function applyRecordInvestmentEvent(
       throw new Error('Indica el producto y la cantidad de unidades de merma.');
     }
   }
+  if (payload.kind === 'product_restock') {
+    if (!payload.productId || !unitsCount || unitsCount <= 0) {
+      throw new Error('Indica el producto y la cantidad nueva comprada.');
+    }
+  }
 
   let saleCurr = (payload.saleCurrency || ws.currencyCode).toUpperCase();
   let amountInSaleCurr = round2(
@@ -1401,7 +1413,44 @@ export function applyRecordInvestmentEvent(
   let portfolioAmt = round2(Math.max(0, Number(payload.amount) || 0));
   let usedRate: number | undefined = payload.exchangeRateUsed;
 
-  if (payload.kind === 'product_sale') {
+  const prodObj = payload.productId
+    ? (inv.products || []).find((p) => p.id === payload.productId)
+    : undefined;
+
+  let prevQuantityBought: number | undefined;
+  let prevUnitPurchaseCost: number | undefined;
+  let prevExtraCost: number | undefined;
+  let restockUnitCostClean: number | undefined;
+  let restockExtraCostClean: number | undefined;
+
+  if (payload.kind === 'product_restock') {
+    if (!prodObj) throw new Error('Producto no encontrado en esta inversión.');
+    restockUnitCostClean = round2(
+      Math.max(
+        0,
+        Number(
+          payload.restockUnitCost !== undefined
+            ? payload.restockUnitCost
+            : prodObj.unitPurchaseCost
+        ) || 0
+      )
+    );
+    restockExtraCostClean = round2(Math.max(0, Number(payload.restockExtraCost) || 0));
+    const lotCostInPurchaseCurr = round2(
+      (unitsCount || 0) * restockUnitCostClean + restockExtraCostClean
+    );
+    saleCurr = (prodObj.purchaseCurrency || ws.currencyCode).toUpperCase();
+    amountInSaleCurr = lotCostInPurchaseCurr;
+    const conv = convertCurrencyAmount(
+      lotCostInPurchaseCurr,
+      saleCurr,
+      ws.currencyCode,
+      db.exchangeControl?.rates || {},
+      method
+    );
+    portfolioAmt = conv.converted;
+    usedRate = conv.effectiveRate;
+  } else if (payload.kind === 'product_sale') {
     if (!payload.productId || !unitsCount || unitsCount <= 0) {
       throw new Error('Indica el producto y cuántas unidades vendiste.');
     }
@@ -1443,7 +1492,11 @@ export function applyRecordInvestmentEvent(
       portfolioAmt = conv.converted;
       usedRate = conv.effectiveRate;
     }
-  } else if (payload.kind !== 'valuation_sync' && payload.kind !== 'product_shrinkage' && portfolioAmt <= 0) {
+  } else if (
+    payload.kind !== 'valuation_sync' &&
+    payload.kind !== 'product_shrinkage' &&
+    portfolioAmt <= 0
+  ) {
     throw new Error('El monto debe ser mayor que cero.');
   }
 
@@ -1453,13 +1506,27 @@ export function applyRecordInvestmentEvent(
     inv.events = [];
   }
 
+  // Apply stock & weighted unit cost update for product_restock
+  if (payload.kind === 'product_restock' && prodObj && unitsCount) {
+    prevQuantityBought = prodObj.quantityBought;
+    prevUnitPurchaseCost = prodObj.unitPurchaseCost;
+    prevExtraCost = prodObj.extraCost || 0;
+
+    const oldQty = Math.max(0, Number(prodObj.quantityBought) || 0);
+    const oldUnit = Math.max(0, Number(prodObj.unitPurchaseCost) || 0);
+    const newQty = round2(oldQty + unitsCount);
+    const combinedUnitCostTotal = oldQty * oldUnit + unitsCount * (restockUnitCostClean || 0);
+    prodObj.quantityBought = newQty;
+    prodObj.unitPurchaseCost =
+      newQty > 0
+        ? Number((combinedUnitCostTotal / newQty).toFixed(4))
+        : restockUnitCostClean || 0;
+    prodObj.extraCost = round2((prodObj.extraCost || 0) + (restockExtraCostClean || 0));
+  }
+
   let linkedEntryId: string | undefined;
   let linkedMonthKey: string | undefined;
   let linkedCurrencyCode: string | undefined;
-
-  const prodObj = payload.productId
-    ? (inv.products || []).find((p) => p.id === payload.productId)
-    : undefined;
 
   if (
     (payload.kind === 'return_payout' ||
@@ -1497,6 +1564,34 @@ export function applyRecordInvestmentEvent(
     linkedEntryId = ledgerEntry.id;
     linkedMonthKey = targetMk;
     linkedCurrencyCode = destCurrency;
+  } else if (
+    payload.kind === 'product_restock' &&
+    payload.creditToLedger &&
+    amountInSaleCurr > 0
+  ) {
+    const destCurrency = saleCurr;
+    const destWs = ensureCurrencyWorkspaceMonth(db, destCurrency, targetMk);
+    const sameWs = destCurrency === ws.currencyCode;
+
+    const ledgerEntry: LedgerEntry = {
+      id: generateId(),
+      monthKey: targetMk,
+      date: dateStr,
+      createdAt: nowIso,
+      type: 'expense',
+      amount: amountInSaleCurr,
+      paymentMethod: method,
+      concept: `Reabastecimiento (${inv.name}): +${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}`,
+      division: sameWs ? 'inversiones' : 'general',
+      investmentId: sameWs ? inv.id : undefined,
+      pillar: 'patrimonio',
+      note: payload.note?.trim() || undefined,
+    };
+    destWs.months[targetMk].entries.push(ledgerEntry);
+    destWs.months[targetMk].updatedAt = nowIso;
+    linkedEntryId = ledgerEntry.id;
+    linkedMonthKey = targetMk;
+    linkedCurrencyCode = destCurrency;
   }
 
   if (payload.kind === 'valuation_sync') {
@@ -1517,7 +1612,8 @@ export function applyRecordInvestmentEvent(
     paymentMethod:
       payload.kind === 'return_payout' ||
       payload.kind === 'capital_withdraw' ||
-      payload.kind === 'product_sale'
+      payload.kind === 'product_sale' ||
+      payload.kind === 'product_restock'
         ? method
         : undefined,
     creditedToLedger: Boolean(linkedEntryId),
@@ -1526,13 +1622,24 @@ export function applyRecordInvestmentEvent(
     linkedEntryId,
     productId: payload.productId,
     unitsCount,
-    saleCurrency: payload.kind === 'product_sale' ? saleCurr : undefined,
+    saleCurrency:
+      payload.kind === 'product_sale' || payload.kind === 'product_restock'
+        ? saleCurr
+        : undefined,
     unitPriceInSaleCurrency:
       payload.unitPriceInSaleCurrency !== undefined
         ? round2(Math.max(0, Number(payload.unitPriceInSaleCurrency) || 0))
         : undefined,
-    amountInSaleCurrency: payload.kind === 'product_sale' ? amountInSaleCurr : undefined,
+    amountInSaleCurrency:
+      payload.kind === 'product_sale' || payload.kind === 'product_restock'
+        ? amountInSaleCurr
+        : undefined,
     exchangeRateUsed: usedRate,
+    restockUnitCost: restockUnitCostClean,
+    restockExtraCost: restockExtraCostClean,
+    prevQuantityBought,
+    prevUnitPurchaseCost,
+    prevExtraCost,
     note: payload.note?.trim() || undefined,
   };
 
@@ -1545,6 +1652,7 @@ export function applyRecordInvestmentEvent(
     valuation_sync: `Valor actualizado en ${inv.name}: ${ws.currencySymbol}${portfolioAmt.toFixed(2)}`,
     product_sale: `Venta (${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}): +${amountInSaleCurr.toFixed(2)} ${saleCurr}`,
     product_shrinkage: `Merma (${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''})`,
+    product_restock: `Recompra de stock (+${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}): ${amountInSaleCurr.toFixed(2)} ${saleCurr}`,
   };
 
   appendHistoryCore(db, {
@@ -1554,7 +1662,9 @@ export function applyRecordInvestmentEvent(
     title: titleByKind[payload.kind],
     detail: payload.note?.trim() || inv.name,
     amount:
-      payload.kind === 'loss_writeoff' || payload.kind === 'product_shrinkage'
+      payload.kind === 'loss_writeoff' ||
+      payload.kind === 'product_shrinkage' ||
+      payload.kind === 'product_restock'
         ? -portfolioAmt
         : portfolioAmt,
   });
@@ -1577,6 +1687,24 @@ export function applyDeleteInvestmentEvent(
   lockDemoIfRealMutation(db);
 
   inv.events = inv.events.filter((x) => x.id !== eventId);
+
+  // Restore product stock & unit cost if reverting a restock lot
+  if (ev.kind === 'product_restock' && ev.productId) {
+    const prodObj = (inv.products || []).find((p) => p.id === ev.productId);
+    if (prodObj) {
+      if (ev.prevQuantityBought !== undefined) {
+        prodObj.quantityBought = ev.prevQuantityBought;
+      } else if (ev.unitsCount) {
+        prodObj.quantityBought = round2(Math.max(0, prodObj.quantityBought - ev.unitsCount));
+      }
+      if (ev.prevUnitPurchaseCost !== undefined) {
+        prodObj.unitPurchaseCost = ev.prevUnitPurchaseCost;
+      }
+      if (ev.prevExtraCost !== undefined) {
+        prodObj.extraCost = ev.prevExtraCost;
+      }
+    }
+  }
 
   if (ev.creditedToLedger && ev.linkedMonthKey && ev.linkedEntryId) {
     const destCurr = (ev.linkedCurrencyCode || ws.currencyCode).toUpperCase();
@@ -2223,6 +2351,37 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
             note: 'Ahorro acumulado inicial',
           },
         ],
+      },
+    ],
+    quickPresets: [
+      {
+        id: generateId(),
+        name: 'Pasaje / Transporte',
+        defaultAmount: 100,
+        paymentMethod: 'efectivo',
+        division: 'hogar',
+        hogarCategoryId: 'transporte',
+        pillar: 'supervivencia',
+        createdAt: now,
+      },
+      {
+        id: generateId(),
+        name: 'Pan / Desayuno',
+        defaultAmount: 250,
+        paymentMethod: 'efectivo',
+        division: 'hogar',
+        hogarCategoryId: 'alimentos',
+        pillar: 'supervivencia',
+        createdAt: now,
+      },
+      {
+        id: generateId(),
+        name: 'Merienda / Café',
+        defaultAmount: 0,
+        paymentMethod: 'efectivo',
+        division: 'bolsillo',
+        pillar: 'opcional',
+        createdAt: now,
       },
     ],
     months: {
@@ -3274,3 +3433,156 @@ export function applyDeleteSavingsGoal(db: AppDatabase, id: string): AppDatabase
 
   return syncActiveWorkspaceMirrors(db);
 }
+
+/* =========================================================================
+   v2.8.0 — Pago Mixto (Efectivo + Transferencia) y Fichas Rápidas Diarias
+   ========================================================================= */
+
+export function applyAddSplitEntry(
+  db: AppDatabase,
+  monthKey: string,
+  payload: {
+    date?: string;
+    type: 'expense' | 'income';
+    efectivoAmount: number;
+    transferenciaAmount: number;
+    concept: string;
+    division?: string;
+    hogarCategoryId?: string;
+    investmentId?: string;
+    debtId?: string;
+    pillar?: KakeiboPillar;
+    note?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  const month = ws.months[monthKey];
+  if (!month) throw new Error('Mes no encontrado.');
+
+  const efAmt = round2(Math.max(0, Number(payload.efectivoAmount) || 0));
+  const trAmt = round2(Math.max(0, Number(payload.transferenciaAmount) || 0));
+  const totalAmt = round2(efAmt + trAmt);
+
+  if (totalAmt <= 0) {
+    throw new Error('Ingresa un monto mayor que cero en Efectivo y/o Transferencia.');
+  }
+  if (!payload.concept?.trim()) {
+    throw new Error('Escribe el concepto del movimiento.');
+  }
+
+  lockDemoIfRealMutation(db);
+
+  const nowIso = new Date().toISOString();
+  const dateStr =
+    typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)
+      ? payload.date
+      : getTodayDateString().startsWith(monthKey)
+        ? getTodayDateString()
+        : `${monthKey}-01`;
+
+  const entryType: EntryType = payload.type === 'income' ? 'income' : 'expense';
+  const division = entryType === 'income' ? 'general' : payload.division || 'hogar';
+  const pillar: KakeiboPillar =
+    entryType === 'income' ? 'ingreso' : payload.pillar || 'supervivencia';
+  const splitGroupId = efAmt > 0 && trAmt > 0 ? generateId() : undefined;
+  const baseConcept = payload.concept.trim();
+  const splitDetailNote =
+    efAmt > 0 && trAmt > 0
+      ? `Operación mixta total ${ws.currencySymbol}${totalAmt.toFixed(2)} (Efec: ${ws.currencySymbol}${efAmt.toFixed(2)} + Transf: ${ws.currencySymbol}${trAmt.toFixed(2)})${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
+      : payload.note?.trim() || undefined;
+
+  if (efAmt > 0) {
+    month.entries.push({
+      id: generateId(),
+      monthKey,
+      date: dateStr,
+      createdAt: nowIso,
+      type: entryType,
+      amount: efAmt,
+      paymentMethod: 'efectivo',
+      concept: efAmt > 0 && trAmt > 0 ? `${baseConcept} (Parte Efectivo)` : baseConcept,
+      division,
+      hogarCategoryId: division === 'hogar' ? payload.hogarCategoryId || undefined : undefined,
+      investmentId: division === 'inversiones' ? payload.investmentId || undefined : undefined,
+      debtId: division === 'deudas' ? payload.debtId || undefined : undefined,
+      splitGroupId,
+      pillar,
+      note: splitDetailNote,
+    });
+  }
+
+  if (trAmt > 0) {
+    month.entries.push({
+      id: generateId(),
+      monthKey,
+      date: dateStr,
+      createdAt: nowIso,
+      type: entryType,
+      amount: trAmt,
+      paymentMethod: 'transferencia',
+      concept: efAmt > 0 && trAmt > 0 ? `${baseConcept} (Parte Transf.)` : baseConcept,
+      division,
+      hogarCategoryId: division === 'hogar' ? payload.hogarCategoryId || undefined : undefined,
+      investmentId: division === 'inversiones' ? payload.investmentId || undefined : undefined,
+      debtId: division === 'deudas' ? payload.debtId || undefined : undefined,
+      splitGroupId,
+      pillar,
+      note: splitDetailNote,
+    });
+  }
+
+  month.updatedAt = nowIso;
+
+  appendHistoryCore(db, {
+    monthKey,
+    currencyCode: ws.currencyCode,
+    eventType: 'split_entry_added',
+    title: `${entryType === 'income' ? 'Ingreso mixto' : 'Pago mixto'}: ${baseConcept} (${ws.currencySymbol}${totalAmt.toFixed(2)})`,
+    detail: `Efectivo: ${ws.currencySymbol}${efAmt.toFixed(2)} · Transferencia: ${ws.currencySymbol}${trAmt.toFixed(2)}`,
+    amount: entryType === 'income' ? totalAmt : -totalAmt,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyCreateQuickPreset(
+  db: AppDatabase,
+  payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!payload.name?.trim()) throw new Error('Escribe un nombre corto para la ficha rápida.');
+
+  lockDemoIfRealMutation(db);
+  if (!Array.isArray(ws.quickPresets)) ws.quickPresets = [];
+
+  const amt = round2(Math.max(0, Number(payload.defaultAmount) || 0));
+  ws.quickPresets.push({
+    id: generateId(),
+    name: payload.name.trim(),
+    defaultAmount: amt > 0 ? amt : undefined,
+    paymentMethod: payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo',
+    division: payload.division || 'hogar',
+    hogarCategoryId:
+      (payload.division || 'hogar') === 'hogar' ? payload.hogarCategoryId || undefined : undefined,
+    pillar: payload.pillar || 'supervivencia',
+    createdAt: new Date().toISOString(),
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteQuickPreset(db: AppDatabase, id: string): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.quickPresets)) ws.quickPresets = [];
+  lockDemoIfRealMutation(db);
+  ws.quickPresets = ws.quickPresets.filter((p) => p.id !== id);
+  return syncActiveWorkspaceMirrors(db);
+}
+

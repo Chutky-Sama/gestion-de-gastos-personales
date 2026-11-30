@@ -401,6 +401,8 @@ export const api = {
       unitPriceInSaleCurrency?: number;
       amountInSaleCurrency?: number;
       exchangeRateUsed?: number;
+      restockUnitCost?: number;
+      restockExtraCost?: number;
       note?: string;
     }
   ) => {
@@ -711,6 +713,54 @@ export const api = {
     return requestJson<AppDatabase>('/api/import', {
       method: 'POST',
       body: JSON.stringify(backup),
+    });
+  },
+
+  addSplitEntry: async (
+    monthKey: string,
+    payload: {
+      date?: string;
+      type: 'expense' | 'income';
+      efectivoAmount: number;
+      transferenciaAmount: number;
+      concept: string;
+      division?: string;
+      hogarCategoryId?: string;
+      investmentId?: string;
+      debtId?: string;
+      pillar?: KakeiboPillar;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.addSplitEntry(monthKey, payload);
+    return requestJson<AppDatabase>(`/api/months/${monthKey}/entries/split`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createQuickPreset: async (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createQuickPreset(payload);
+    return requestJson<AppDatabase>('/api/quick-presets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteQuickPreset: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteQuickPreset(id);
+    return requestJson<AppDatabase>(`/api/quick-presets/${id}`, {
+      method: 'DELETE',
     });
   },
 };

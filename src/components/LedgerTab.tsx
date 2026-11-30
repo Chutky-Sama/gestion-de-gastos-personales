@@ -45,6 +45,7 @@ import {
   LedgerEntry,
   MonthRecord,
   PaymentMethod,
+  QuickExpensePreset,
   TransferDirection,
 } from '../../shared/types';
 import {
@@ -63,6 +64,7 @@ interface LedgerTabProps {
   investments: InvestmentDefinition[];
   debts: DebtDefinition[];
   fixedBills: FixedBillTemplate[];
+  quickPresets: QuickExpensePreset[];
   customHogarCategories: HogarCategoryDef[];
   selectedDayFilter: string | null;
   onClearDayFilter: () => void;
@@ -84,6 +86,28 @@ interface LedgerTabProps {
     pillar: KakeiboPillar;
     note?: string;
   }) => Promise<void>;
+  onAddSplitEntry: (payload: {
+    date?: string;
+    type: 'expense' | 'income';
+    efectivoAmount: number;
+    transferenciaAmount: number;
+    concept: string;
+    division?: string;
+    hogarCategoryId?: string;
+    investmentId?: string;
+    debtId?: string;
+    pillar?: KakeiboPillar;
+    note?: string;
+  }) => Promise<void>;
+  onCreateQuickPreset: (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => Promise<void>;
+  onDeleteQuickPreset: (id: string) => Promise<void>;
   onUpdateEntry: (
     entryId: string,
     payload: {
@@ -131,12 +155,16 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   investments,
   debts,
   fixedBills,
+  quickPresets,
   customHogarCategories,
   selectedDayFilter,
   onClearDayFilter,
   currencySymbol,
   currencyCode,
   onAddEntry,
+  onAddSplitEntry,
+  onCreateQuickPreset,
+  onDeleteQuickPreset,
   onUpdateEntry,
   onDeleteEntry,
   onSaveReflection,
@@ -164,6 +192,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
   const [entryMode, setEntryMode] = useState<'expense' | 'income' | 'channel_transfer'>('expense');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [splitEfStr, setSplitEfStr] = useState('');
+  const [splitTrStr, setSplitTrStr] = useState('');
+  const [showPresetForm, setShowPresetForm] = useState(false);
+  const [presetNameStr, setPresetNameStr] = useState('');
+  const [presetAmtStr, setPresetAmtStr] = useState('');
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
   const [transferDirection, setTransferDirection] =
     useState<TransferDirection>('transf_to_cash');
 
@@ -369,10 +404,30 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
     return { amt, feeAmt, feePct, netReceived };
   }, [amountStr, transferFeeStr, feeInputMode]);
 
+  const splitTotal = useMemo(() => {
+    const ef = Math.max(0, parseFloat(splitEfStr) || 0);
+    const tr = Math.max(0, parseFloat(splitTrStr) || 0);
+    return round2(ef + tr);
+  }, [splitEfStr, splitTrStr]);
+
+  const handleApplyQuickPreset = (preset: QuickExpensePreset) => {
+    setEntryMode('expense');
+    setIsSplitPayment(false);
+    setPaymentMethod(preset.paymentMethod);
+    setConcept(preset.name);
+    setDivision(preset.division);
+    if (preset.hogarCategoryId) {
+      setHogarCategoryId(preset.hogarCategoryId);
+    }
+    setPillar(preset.pillar);
+    setAmountStr(preset.defaultAmount && preset.defaultAmount > 0 ? String(preset.defaultAmount) : '');
+    setTimeout(() => {
+      amountInputRef.current?.focus();
+    }, 20);
+  };
+
   const handleSubmitEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numeric = parseFloat(amountStr);
-    if (Number.isNaN(numeric) || numeric <= 0) return;
 
     const selectedCat = findHogarCategory(hogarCategoryId, customHogarCategories);
     const selectedDebt = debts.find((d) => d.id === debtId);
@@ -389,6 +444,48 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
     const finalConcept = concept.trim() || defaultConcept;
     if (!finalConcept) return;
+
+    if (entryMode !== 'channel_transfer' && isSplitPayment) {
+      const ef = round2(Math.max(0, parseFloat(splitEfStr) || 0));
+      const tr = round2(Math.max(0, parseFloat(splitTrStr) || 0));
+      if (ef + tr <= 0) return;
+
+      setSubmitting(true);
+      try {
+        await onAddSplitEntry({
+          date,
+          type: entryMode === 'income' ? 'income' : 'expense',
+          efectivoAmount: ef,
+          transferenciaAmount: tr,
+          concept: finalConcept,
+          division: entryMode === 'income' ? 'general' : division,
+          hogarCategoryId:
+            entryMode === 'expense' && division === 'hogar'
+              ? hogarCategoryId || undefined
+              : undefined,
+          investmentId:
+            entryMode === 'expense' && division === 'inversiones'
+              ? investmentId || undefined
+              : undefined,
+          debtId:
+            entryMode === 'expense' && division === 'deudas'
+              ? debtId || undefined
+              : undefined,
+          pillar: entryMode === 'income' ? 'ingreso' : pillar,
+          note: note.trim() || undefined,
+        });
+        setConcept('');
+        setSplitEfStr('');
+        setSplitTrStr('');
+        setNote('');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const numeric = parseFloat(amountStr);
+    if (Number.isNaN(numeric) || numeric <= 0) return;
 
     setSubmitting(true);
     try {
@@ -891,24 +988,41 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             </div>
 
             {entryMode !== 'channel_transfer' && (
-              <div className="type-switch" title="Elige si fue en Efectivo o por Transferencia">
+              <div
+                className="type-switch"
+                title="Elige Efectivo, Transferencia o Pago Mixto (ambos en la misma operación)"
+              >
                 <button
                   type="button"
                   className={`type-switch-btn ${
-                    paymentMethod === 'efectivo' ? 'active-income' : ''
+                    !isSplitPayment && paymentMethod === 'efectivo' ? 'active-income' : ''
                   }`}
-                  onClick={() => setPaymentMethod('efectivo')}
+                  onClick={() => {
+                    setIsSplitPayment(false);
+                    setPaymentMethod('efectivo');
+                  }}
                 >
                   <Banknote size={15} /> Efectivo
                 </button>
                 <button
                   type="button"
                   className={`type-switch-btn ${
-                    paymentMethod === 'transferencia' ? 'active-transfer' : ''
+                    !isSplitPayment && paymentMethod === 'transferencia' ? 'active-transfer' : ''
                   }`}
-                  onClick={() => setPaymentMethod('transferencia')}
+                  onClick={() => {
+                    setIsSplitPayment(false);
+                    setPaymentMethod('transferencia');
+                  }}
                 >
                   <Smartphone size={15} /> Transferencia
+                </button>
+                <button
+                  type="button"
+                  className={`type-switch-btn ${isSplitPayment ? 'active-transfer' : ''}`}
+                  onClick={() => setIsSplitPayment(true)}
+                  title="Pagar o cobrar una parte en Efectivo y otra parte por Transferencia"
+                >
+                  <Sparkles size={14} /> Mixto
                 </button>
               </div>
             )}
@@ -930,6 +1044,154 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             <SlidersHorizontal size={14} /> Cuadrar Saldo
           </button>
         </div>
+
+        {/* Fichas Rápidas de Gastos Cotidianos (1 Clic) */}
+        {entryMode === 'expense' && (
+          <div className="quick-presets-strip">
+            <span className="quick-presets-label">
+              <Sparkles size={13} className="text-amber" /> Frecuentes:
+            </span>
+
+            {quickPresets.map((p) => (
+              <div key={p.id} className="quick-preset-chip">
+                <button
+                  type="button"
+                  className="quick-preset-main-btn"
+                  onClick={() => handleApplyQuickPreset(p)}
+                  title={`Rellenar ${p.name} (${
+                    p.paymentMethod === 'transferencia' ? 'Transf.' : 'Efectivo'
+                  })`}
+                >
+                  <span>{p.name}</span>
+                  {p.defaultAmount && p.defaultAmount > 0 ? (
+                    <strong className="mono">
+                      {formatMoney(p.defaultAmount, currencySymbol)}
+                    </strong>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className="quick-preset-del-btn"
+                  title="Quitar ficha rápida"
+                  onClick={() => onDeleteQuickPreset(p.id)}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            ))}
+
+            {!showPresetForm ? (
+              <button
+                type="button"
+                className="quick-preset-add-trigger"
+                onClick={() => {
+                  const selCat = findHogarCategory(hogarCategoryId, customHogarCategories);
+                  setPresetNameStr(concept.trim() || selCat?.name || '');
+                  setPresetAmtStr(amountStr);
+                  setShowPresetForm(true);
+                }}
+              >
+                <Plus size={12} /> Nueva ficha
+              </button>
+            ) : (
+              <div className="quick-preset-inline-form">
+                <input
+                  type="text"
+                  className="neon-input"
+                  style={{ width: '145px', padding: '4px 8px', fontSize: '0.78rem' }}
+                  placeholder="Ej. Pasaje, Pan..."
+                  value={presetNameStr}
+                  onChange={(e) => setPresetNameStr(e.target.value)}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="neon-input mono-input"
+                  style={{ width: '95px', padding: '4px 8px', fontSize: '0.78rem' }}
+                  placeholder="Monto opc."
+                  value={presetAmtStr}
+                  onChange={(e) => setPresetAmtStr(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  style={{ padding: '4px 9px', fontSize: '0.74rem' }}
+                  onClick={async () => {
+                    if (!presetNameStr.trim()) return;
+                    await onCreateQuickPreset({
+                      name: presetNameStr.trim(),
+                      defaultAmount: Math.max(0, parseFloat(presetAmtStr) || 0),
+                      paymentMethod,
+                      division,
+                      hogarCategoryId: division === 'hogar' ? hogarCategoryId : undefined,
+                      pillar,
+                    });
+                    setPresetNameStr('');
+                    setPresetAmtStr('');
+                    setShowPresetForm(false);
+                  }}
+                >
+                  <Check size={12} /> Guardar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                  onClick={() => setShowPresetForm(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Desglose de Pago Mixto (Efectivo + Transferencia a la vez) */}
+        {entryMode !== 'channel_transfer' && isSplitPayment && (
+          <div className="split-payment-box">
+            <div>
+              <label className="field-label" style={{ color: 'var(--neon-emerald)' }}>
+                <Banknote size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                Parte en Efectivo ({currencySymbol})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="neon-input mono-input"
+                placeholder="0.00"
+                value={splitEfStr}
+                onChange={(e) => setSplitEfStr(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="field-label" style={{ color: 'var(--neon-violet)' }}>
+                <Smartphone size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                Parte en Transferencia ({currencySymbol})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="neon-input mono-input"
+                placeholder="0.00"
+                value={splitTrStr}
+                onChange={(e) => setSplitTrStr(e.target.value)}
+              />
+            </div>
+
+            <div className="split-payment-total">
+              <span className="field-label" style={{ marginBottom: '2px' }}>
+                Total de la operación
+              </span>
+              <strong className="mono text-cyan" style={{ fontSize: '1.08rem' }}>
+                {formatMoney(splitTotal, currencySymbol)}
+              </strong>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmitEntry}>
           {entryMode === 'channel_transfer' ? (
@@ -1100,7 +1362,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                         color={activeHogarCat.color}
                       />
                     )}
-                    Concepto ({paymentMethod === 'efectivo' ? 'En Efectivo' : 'Por Transferencia'})
+                    Concepto (
+                    {isSplitPayment
+                      ? 'Mixto: Efec + Transf'
+                      : paymentMethod === 'efectivo'
+                        ? 'En Efectivo'
+                        : 'Por Transferencia'}
+                    )
                   </label>
                   <input
                     type="text"
@@ -1120,18 +1388,31 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
                 <div>
                   <label className="field-label">
-                    Monto ({currencySymbol})
+                    {isSplitPayment
+                      ? `Total Mixto (${currencySymbol})`
+                      : `Monto (${currencySymbol})`}
                   </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    className="neon-input mono-input"
-                    placeholder="0.00"
-                    value={amountStr}
-                    onChange={(e) => setAmountStr(e.target.value)}
-                  />
+                  {isSplitPayment ? (
+                    <input
+                      type="text"
+                      readOnly
+                      className="neon-input mono-input"
+                      style={{ color: 'var(--neon-cyan)', fontWeight: 700 }}
+                      value={splitTotal > 0 ? splitTotal.toFixed(2) : '0.00'}
+                    />
+                  ) : (
+                    <input
+                      ref={amountInputRef}
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      className="neon-input mono-input"
+                      placeholder="0.00"
+                      value={amountStr}
+                      onChange={(e) => setAmountStr(e.target.value)}
+                    />
+                  )}
                 </div>
 
                 {entryMode === 'expense' ? (

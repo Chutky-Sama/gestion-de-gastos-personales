@@ -3837,10 +3837,210 @@ input[type='number'].neon-input {
   .debts-kpi-grid,
   .inv-kpi-grid,
   .composer-grid,
-  .composer-transfer-grid {
+  .composer-transfer-grid,
+  .split-payment-box {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   v2.8.0 — Pago Mixto, Fichas Rápidas Cotidianas & Avisos de Vencimiento
+   ============================================================================ */
+
+/* Avisos Automáticos de Vencimientos */
+.smart-reminders-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  background: rgba(251, 191, 36, 0.06);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.smart-reminders-left {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.smart-reminders-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.smart-reminders-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.smart-reminder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  background: rgba(15, 23, 42, 0.75);
+  color: var(--text-primary);
+  transition: transform 0.14s, border-color 0.14s;
+  max-width: 100%;
+}
+
+.smart-reminder-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--neon-cyan);
+}
+
+.smart-reminder-chip.urgent {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.1);
+  color: var(--neon-magenta);
+}
+
+.smart-reminder-chip.soon {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.09);
+  color: var(--neon-amber);
+}
+
+/* Fichas Rápidas de Gastos Cotidianos */
+.quick-presets-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.15);
+}
+
+.quick-presets-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.quick-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(19, 27, 46, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+
+.quick-preset-chip:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.quick-preset-main-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-preset-main-btn strong {
+  color: var(--neon-cyan);
+  font-size: 0.74rem;
+}
+
+.quick-preset-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px 4px 4px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid rgba(148, 163, 184, 0.15);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.quick-preset-del-btn:hover {
+  color: var(--neon-magenta);
+}
+
+.quick-preset-add-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  background: transparent;
+  color: var(--neon-cyan);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-preset-add-trigger:hover {
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.quick-preset-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Pago Mixto (Efectivo + Transferencia a la vez) */
+.split-payment-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 10px;
+  align-items: end;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(11, 16, 28, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.28);
+}
+
+.split-payment-box > * {
+  min-width: 0;
+}
+
+.split-payment-total {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
 
 
 

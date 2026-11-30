@@ -77,7 +77,8 @@ export type InvestmentEventKind =
   | 'loss_writeoff'     // (-) Pérdida / merma monetaria
   | 'valuation_sync'    // (=) Actualización manual del valor actual estimado
   | 'product_sale'      // (+) Venta de N unidades de un producto (soporta cobro en cualquier moneda)
-  | 'product_shrinkage';// (-) Baja / merma de N unidades (rotura, vencimiento, consumo propio)
+  | 'product_shrinkage' // (-) Baja / merma de N unidades (rotura, vencimiento, consumo propio)
+  | 'product_restock';  // (+) Reabastecimiento / compra de nuevo lote de N unidades
 
 export interface InvestmentEventRecord {
   id: string;
@@ -90,13 +91,18 @@ export interface InvestmentEventRecord {
   linkedCurrencyCode?: string; // Moneda de la libreta donde se registró el asiento real (ej. 'CUP' al vender en CUP)
   linkedMonthKey?: string;
   linkedEntryId?: string;
-  // Campos opcionales cuando es venta o merma de productos (Compra-Venta)
+  // Campos opcionales cuando es venta, merma o recompra de productos (Compra-Venta)
   productId?: string;
   unitsCount?: number;
   saleCurrency?: string;
   unitPriceInSaleCurrency?: number;
   amountInSaleCurrency?: number;
   exchangeRateUsed?: number; // Tasa CUP usada para equivalencia si saleCurrency !== moneda de cartera
+  restockUnitCost?: number;
+  restockExtraCost?: number;
+  prevQuantityBought?: number;
+  prevUnitPurchaseCost?: number;
+  prevExtraCost?: number;
   note?: string;
 }
 
@@ -192,8 +198,20 @@ export interface LedgerEntry {
   debtId?: string;                       // Vinculación opcional a una deuda o cuenta por cobrar
   fixedBillId?: string;                  // Vinculación opcional a una plantilla de gasto fijo mensual
   goalId?: string;                       // Vinculación opcional a una meta / alcancía de ahorro
+  splitGroupId?: string;                 // Vinculación de operación mixta (Efectivo + Transferencia)
   pillar: KakeiboPillar;
   note?: string;
+}
+
+export interface QuickExpensePreset {
+  id: string;
+  name: string;
+  defaultAmount?: number; // 0 o undefined si el monto varía cada vez
+  paymentMethod: PaymentMethod;
+  division: DivisionId;
+  hogarCategoryId?: string;
+  pillar: KakeiboPillar;
+  createdAt: string;
 }
 
 export interface FixedBillTemplate {
@@ -293,6 +311,7 @@ export interface CurrencyLedgerWorkspace {
   debts: DebtDefinition[];
   fixedBills?: FixedBillTemplate[];
   savingsGoals?: SavingsGoal[];
+  quickPresets?: QuickExpensePreset[];
   months: Record<string, MonthRecord>;
 }
 
@@ -315,6 +334,7 @@ export interface HistoricalEvent {
     | 'goal_created'
     | 'goal_event'
     | 'goal_removed'
+    | 'split_entry_added'
     | 'balance_adjusted'
     | 'channel_transfer'
     | 'exchange_rate_updated'
@@ -395,6 +415,7 @@ export interface AppDatabase {
   debts: DebtDefinition[];
   fixedBills?: FixedBillTemplate[];
   savingsGoals?: SavingsGoal[];
+  quickPresets?: QuickExpensePreset[];
   months: Record<string, MonthRecord>;
   // Multi-currency parallel workspaces (CUP, USD, MLC, EUR, etc.)
   currencyWorkspaces: Record<string, CurrencyLedgerWorkspace>;
