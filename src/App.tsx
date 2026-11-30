@@ -61,31 +61,31 @@ export type ActiveTab =
 const VIEW_METADATA: Record<ActiveTab, { title: string; subtitle: string }> = {
   ledger: {
     title: 'Libro Diario',
-    subtitle: 'Resumen operativo del mes, saldos por canal y registro diario',
+    subtitle: 'Saldos disponibles y registro diario de ingresos y gastos',
   },
   envelopes: {
-    title: 'Presupuesto en Sobres',
+    title: 'Presupuesto',
     subtitle: 'Distribución mensual de gastos del hogar, metas y dinero libre',
   },
   debts: {
     title: 'Deudas y Préstamos',
-    subtitle: 'Control de lo que debes, cuentas por cobrar, abonos y vencimientos',
+    subtitle: 'Lo que debes, cuentas por cobrar, intereses y abonos',
   },
   investments: {
-    title: 'Cartera de Inversiones',
-    subtitle: 'Capital aportado, rendimientos, riesgo y valoración actual',
+    title: 'Inversiones',
+    subtitle: 'Compra-venta de productos, ahorro, ganancias y stock',
   },
   reports: {
-    title: 'Informes y Gráficos',
-    subtitle: 'Análisis visual de flujos, categorías y exportación mensual',
+    title: 'Informes',
+    subtitle: 'Resumen visual de gastos, categorías y exportación',
   },
   exchange: {
     title: 'Cambio de Divisas',
-    subtitle: 'Tasas de referencia en CUP y conversiones entre libretas',
+    subtitle: 'Tasas de referencia y conversiones entre monedas',
   },
   history: {
-    title: 'Historial y Respaldos',
-    subtitle: 'Copias de seguridad locales, meses anteriores y auditoría',
+    title: 'Historial y Respaldo',
+    subtitle: 'Copias de seguridad locales, meses anteriores y actividad',
   },
 };
 
@@ -222,9 +222,9 @@ export const App: React.FC = () => {
           className="personal-seal-img"
           style={{ width: '76px', height: '76px', margin: '0 auto 16px', display: 'block' }}
         />
-        <h2 style={{ margin: '0 0 8px' }}>Abriendo tu Libreta Kakeibo...</h2>
+        <h2 style={{ margin: '0 0 8px' }}>Abriendo tu libreta...</h2>
         <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
-          Cargando saldos en Efectivo y Transferencia
+          Cargando tus datos locales
         </p>
       </div>
     );
@@ -364,7 +364,7 @@ export const App: React.FC = () => {
               >
                 <span className="sidebar-nav-left">
                   <Layers size={17} />
-                  <span>Sobres del Mes</span>
+                  <span>Presupuesto</span>
                 </span>
               </button>
             </div>
@@ -416,7 +416,7 @@ export const App: React.FC = () => {
               >
                 <span className="sidebar-nav-left">
                   <PieChart size={17} />
-                  <span>Informes y Gráficos</span>
+                  <span>Informes</span>
                 </span>
               </button>
 
@@ -456,7 +456,7 @@ export const App: React.FC = () => {
             }}
           >
             <Settings size={15} />
-            <span>Salario y Ajustes ({currencyCode})</span>
+            <span>Salario y Ajustes</span>
           </button>
         </div>
       </aside>
@@ -777,12 +777,11 @@ export const App: React.FC = () => {
                 setDb(next);
                 const labelByKind = {
                   payment: payload.syncToLedger
-                    ? 'Abono/cobro registrado y sincronizado con tu Libro Diario'
-                    : 'Abono/cobro registrado',
-                  increase: payload.syncToLedger
-                    ? 'Ampliación registrada y sincronizada con tu Libro Diario'
-                    : 'Ampliación registrada',
-                  forgiven: 'Condonación / ajuste aplicado al saldo pendiente',
+                    ? 'Pago/cobro registrado y sumado al Libro Diario'
+                    : 'Pago/cobro registrado',
+                  increase: 'Ampliación de capital registrada',
+                  interest_charge: 'Interés cargado al saldo pendiente',
+                  forgiven: 'Descuento aplicado al saldo pendiente',
                 };
                 showToast(labelByKind[payload.kind]);
               }}
@@ -813,6 +812,8 @@ export const App: React.FC = () => {
             <InvestmentsTab
               monthKey={activeMonth.monthKey}
               currencyCode={currencyCode}
+              enabledCurrencies={db.profile.enabledCurrencies || ['CUP', 'USD']}
+              exchangeRates={db.exchangeControl?.rates || {}}
               monthsMap={activeWorkspace.months}
               investments={activeWorkspace.investments}
               summary={summary}
@@ -824,7 +825,7 @@ export const App: React.FC = () => {
                   monthKey: activeMonth.monthKey,
                 });
                 setDb(next);
-                showToast('Inversión agregada a tu cartera');
+                showToast('Inversión agregada');
               }}
               onUpdateInvestment={async (id, payload) => {
                 const next = await api.updateInvestment(id, {
@@ -839,13 +840,17 @@ export const App: React.FC = () => {
                 setDb(next);
                 const msgByKind = {
                   return_payout: payload.creditToLedger
-                    ? 'Ganancia registrada y sumada a tu Libro Diario'
-                    : 'Ganancia registrada en cartera',
+                    ? 'Ganancia registrada y sumada al Libro Diario'
+                    : 'Ganancia registrada',
                   capital_withdraw: payload.creditToLedger
-                    ? 'Capital retirado y acreditado en tu Libro Diario'
-                    : 'Retiro de capital registrado en cartera',
-                  loss_writeoff: 'Pérdida / merma registrada en la inversión',
-                  valuation_sync: 'Valor actual de la inversión actualizado',
+                    ? 'Retiro acreditado en el Libro Diario'
+                    : 'Retiro registrado',
+                  loss_writeoff: 'Pérdida registrada',
+                  valuation_sync: 'Valor actual actualizado',
+                  product_sale: payload.creditToLedger
+                    ? `Venta registrada y acreditada en ${payload.saleCurrency || currencyCode}`
+                    : 'Venta de producto registrada',
+                  product_shrinkage: 'Merma descontada del stock',
                 };
                 showToast(msgByKind[payload.kind]);
               }}

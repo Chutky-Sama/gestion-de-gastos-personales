@@ -3,12 +3,15 @@ import {
   AppDatabase,
   AutoBackupConfig,
   DebtEventKind,
+  DebtInterestMode,
   DebtKind,
   DebtPriority,
   EntryType,
   InvestmentCategory,
   InvestmentEventKind,
   InvestmentLiquidity,
+  InvestmentMode,
+  InvestmentProductItem,
   InvestmentRiskLevel,
   KakeiboPillar,
   MonthAllocations,
@@ -336,6 +339,10 @@ export const api = {
     monthlyTarget: number;
     platform?: string;
     notes?: string;
+    investmentMode?: InvestmentMode;
+    products?: Partial<InvestmentProductItem>[];
+    deductInitialPurchaseFromLedger?: boolean;
+    purchasePaymentMethod?: PaymentMethod;
     riskLevel?: InvestmentRiskLevel;
     liquidity?: InvestmentLiquidity;
     expectedRoiPercent?: number;
@@ -358,6 +365,8 @@ export const api = {
       monthlyTarget?: number;
       platform?: string;
       notes?: string;
+      investmentMode?: InvestmentMode;
+      products?: Partial<InvestmentProductItem>[];
       riskLevel?: InvestmentRiskLevel;
       liquidity?: InvestmentLiquidity;
       expectedRoiPercent?: number;
@@ -384,6 +393,12 @@ export const api = {
       monthKey?: string;
       paymentMethod?: PaymentMethod;
       creditToLedger?: boolean;
+      productId?: string;
+      unitsCount?: number;
+      saleCurrency?: string;
+      unitPriceInSaleCurrency?: number;
+      amountInSaleCurrency?: number;
+      exchangeRateUsed?: number;
       note?: string;
     }
   ) => {
@@ -417,6 +432,9 @@ export const api = {
     monthlyTarget?: number;
     dueDate?: string;
     priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number;
+    fixedInterestAmount?: number;
     notes?: string;
     monthKey?: string;
     syncInitialCashflow?: boolean;
@@ -439,6 +457,9 @@ export const api = {
       monthlyTarget?: number;
       dueDate?: string | null;
       priority?: DebtPriority;
+      interestMode?: DebtInterestMode;
+      interestRatePercent?: number | null;
+      fixedInterestAmount?: number | null;
       notes?: string;
       active?: boolean;
     }
@@ -456,6 +477,7 @@ export const api = {
     payload: {
       kind: DebtEventKind;
       amount: number;
+      interestPortion?: number;
       date?: string;
       monthKey?: string;
       paymentMethod?: PaymentMethod;

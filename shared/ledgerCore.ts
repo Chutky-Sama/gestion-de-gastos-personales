@@ -3,6 +3,7 @@ import {
   DEFAULT_RISK_DRAWDOWN_PCT,
   computeAllTimeInvestmentTotals,
   computeMonthSummary,
+  convertCurrencyAmount,
   formatMonthLabel,
   getCurrentMonthKey,
   getTodayDateString,
@@ -20,6 +21,7 @@ import {
   DebtDefinition,
   DebtEventKind,
   DebtEventRecord,
+  DebtInterestMode,
   DebtKind,
   DebtPriority,
   EntryType,
@@ -30,6 +32,8 @@ import {
   InvestmentEventKind,
   InvestmentEventRecord,
   InvestmentLiquidity,
+  InvestmentMode,
+  InvestmentProductItem,
   InvestmentRiskLevel,
   KakeiboPillar,
   LedgerEntry,
@@ -155,7 +159,7 @@ export function createInitialDatabaseCore(opts?: {
     isDemoActive: false,
     demoResetUsed: Boolean(opts?.demoResetUsed),
     profile: {
-      ledgerName: 'Mi Libreta Kakeibo',
+      ledgerName: 'Control de Gastos',
       currencyCode: 'CUP',
       currencySymbol: cupWs.currencySymbol,
       enabledCurrencies: ['CUP', 'USD'],
@@ -257,7 +261,7 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
 
   if (!db.profile) {
     db.profile = {
-      ledgerName: 'Mi Libreta Kakeibo',
+      ledgerName: 'Control de Gastos',
       currencyCode: 'CUP',
       currencySymbol: '$',
       enabledCurrencies: ['CUP', 'USD'],
@@ -1068,6 +1072,65 @@ export function applyAdjustBalance(
   return syncActiveWorkspaceMirrors(db);
 }
 
+function sanitizeProductItems(
+  rawProducts: Partial<InvestmentProductItem>[] | undefined,
+  fallbackCurrency: string
+): InvestmentProductItem[] {
+  if (!Array.isArray(rawProducts)) return [];
+  const nowIso = new Date().toISOString();
+  return rawProducts
+    .filter((p) => p && typeof p.name === 'string' && p.name.trim().length > 0)
+    .map((p) => {
+      const cleanPrices: Record<string, number> = {};
+      if (p.salePricesByCurrency && typeof p.salePricesByCurrency === 'object') {
+        for (const [curr, val] of Object.entries(p.salePricesByCurrency)) {
+          const num = round2(Math.max(0, Number(val) || 0));
+          if (num > 0) cleanPrices[curr.toUpperCase()] = num;
+        }
+      }
+      return {
+        id: typeof p.id === 'string' && p.id.trim() ? p.id.trim() : generateId(),
+        name: p.name!.trim(),
+        purchaseCurrency: (p.purchaseCurrency || fallbackCurrency || 'CUP').toUpperCase(),
+        quantityBought: round2(Math.max(0, Number(p.quantityBought) || 0)),
+        unitLabel: p.unitLabel?.trim() || 'uds',
+        unitPurchaseCost: round2(Math.max(0, Number(p.unitPurchaseCost) || 0)),
+        extraCost: round2(Math.max(0, Number(p.extraCost) || 0)),
+        salePricesByCurrency: cleanPrices,
+        notes: p.notes?.trim() || undefined,
+        createdAt: p.createdAt || nowIso,
+      };
+    });
+}
+
+function ensureCurrencyWorkspaceMonth(
+  db: AppDatabase,
+  currencyCode: string,
+  monthKey: string
+): CurrencyLedgerWorkspace {
+  const code = (currencyCode || 'CUP').toUpperCase();
+  if (!db.currencyWorkspaces[code]) {
+    db.currencyWorkspaces[code] = createEmptyCurrencyWorkspace(code);
+  }
+  if (!db.profile.enabledCurrencies.includes(code)) {
+    db.profile.enabledCurrencies.push(code);
+  }
+  const targetWs = db.currencyWorkspaces[code];
+  if (!targetWs.months[monthKey]) {
+    const sortedKeys = Object.keys(targetWs.months).sort();
+    const prevTemplate =
+      sortedKeys.length > 0 ? targetWs.months[sortedKeys[sortedKeys.length - 1]] : undefined;
+    targetWs.months[monthKey] = createEmptyMonthCore(
+      monthKey,
+      targetWs.currentSalaryEfectivo,
+      targetWs.currentSalaryTransferencia,
+      targetWs.hasManutencionesDefault,
+      prevTemplate
+    );
+  }
+  return targetWs;
+}
+
 export function applyCreateInvestment(
   db: AppDatabase,
   payload: {
@@ -1076,6 +1139,10 @@ export function applyCreateInvestment(
     monthlyTarget: number;
     platform?: string;
     notes?: string;
+    investmentMode?: InvestmentMode;
+    products?: Partial<InvestmentProductItem>[];
+    deductInitialPurchaseFromLedger?: boolean;
+    purchasePaymentMethod?: PaymentMethod;
     riskLevel?: InvestmentRiskLevel;
     liquidity?: InvestmentLiquidity;
     expectedRoiPercent?: number;
@@ -1088,7 +1155,18 @@ export function applyCreateInvestment(
 
   lockDemoIfRealMutation(db);
 
+  const nowIso = new Date().toISOString();
   const cat = payload.category || 'otro';
+  const mode: InvestmentMode =
+    payload.investmentMode === 'merchandise' ||
+    (Array.isArray(payload.products) && payload.products.length > 0)
+      ? 'merchandise'
+      : 'general';
+  const cleanProducts =
+    mode === 'merchandise'
+      ? sanitizeProductItems(payload.products, ws.currencyCode)
+      : undefined;
+
   const riskLevel = payload.riskLevel || inferDefaultRiskByCategory(cat);
   const liquidity = payload.liquidity || inferDefaultLiquidityByCategory(cat);
   const expectedRoiPercent =
@@ -1109,7 +1187,9 @@ export function applyCreateInvestment(
     platform: payload.platform?.trim() || undefined,
     notes: payload.notes?.trim() || undefined,
     active: true,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
+    investmentMode: mode,
+    products: cleanProducts,
     riskLevel,
     liquidity,
     expectedRoiPercent,
@@ -1118,9 +1198,55 @@ export function applyCreateInvestment(
   };
 
   ws.investments.push(inv);
-  if (payload.monthKey && ws.months[payload.monthKey]) {
-    ws.months[payload.monthKey].allocations.investmentTargets[inv.id] = target;
-    ws.months[payload.monthKey].updatedAt = new Date().toISOString();
+  const targetMk = payload.monthKey || getCurrentMonthKey();
+  if (ws.months[targetMk]) {
+    ws.months[targetMk].allocations.investmentTargets[inv.id] = target;
+    ws.months[targetMk].updatedAt = nowIso;
+  }
+
+  // Optional: deduct initial product purchase cost in each product's chosen purchaseCurrency
+  if (
+    payload.deductInitialPurchaseFromLedger &&
+    cleanProducts &&
+    cleanProducts.length > 0
+  ) {
+    const method: PaymentMethod =
+      payload.purchasePaymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+    const dateStr = getTodayDateString().startsWith(targetMk)
+      ? getTodayDateString()
+      : `${targetMk}-01`;
+
+    const groupedByCurr: Record<string, { total: number; names: string[] }> = {};
+    for (const p of cleanProducts) {
+      const batchCost = round2(p.quantityBought * p.unitPurchaseCost + (p.extraCost || 0));
+      if (batchCost <= 0) continue;
+      if (!groupedByCurr[p.purchaseCurrency]) {
+        groupedByCurr[p.purchaseCurrency] = { total: 0, names: [] };
+      }
+      groupedByCurr[p.purchaseCurrency].total = round2(
+        groupedByCurr[p.purchaseCurrency].total + batchCost
+      );
+      groupedByCurr[p.purchaseCurrency].names.push(`${p.quantityBought} ${p.unitLabel || 'uds'} ${p.name}`);
+    }
+
+    for (const [pCurr, info] of Object.entries(groupedByCurr)) {
+      const pWs = ensureCurrencyWorkspaceMonth(db, pCurr, targetMk);
+      const sameWs = pCurr === ws.currencyCode;
+      pWs.months[targetMk].entries.push({
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'expense',
+        amount: info.total,
+        paymentMethod: method,
+        concept: `Compra: ${info.names.join(', ')} (${inv.name})`,
+        division: sameWs ? 'inversiones' : 'general',
+        investmentId: sameWs ? inv.id : undefined,
+        pillar: 'patrimonio',
+      });
+      pWs.months[targetMk].updatedAt = nowIso;
+    }
   }
 
   appendHistoryCore(db, {
@@ -1128,7 +1254,10 @@ export function applyCreateInvestment(
     currencyCode: ws.currencyCode,
     eventType: 'investment_created',
     title: `Nueva inversión (${ws.currencyCode}): ${inv.name}`,
-    detail: `Meta mensual: ${ws.currencySymbol}${target.toFixed(2)} · Riesgo ${riskLevel} · Meta retorno ${expectedRoiPercent}%`,
+    detail:
+      mode === 'merchandise' && cleanProducts && cleanProducts.length > 0
+        ? `Compra-venta con ${cleanProducts.length} producto(s)`
+        : `Meta mensual: ${ws.currencySymbol}${target.toFixed(2)}`,
     amount: target,
   });
 
@@ -1144,6 +1273,8 @@ export function applyUpdateInvestment(
     monthlyTarget?: number;
     platform?: string;
     notes?: string;
+    investmentMode?: InvestmentMode;
+    products?: Partial<InvestmentProductItem>[];
     riskLevel?: InvestmentRiskLevel;
     liquidity?: InvestmentLiquidity;
     expectedRoiPercent?: number;
@@ -1161,6 +1292,11 @@ export function applyUpdateInvestment(
 
   if (typeof payload.name === 'string' && payload.name.trim()) inv.name = payload.name.trim();
   if (payload.category) inv.category = payload.category;
+  if (payload.investmentMode) inv.investmentMode = payload.investmentMode;
+  if (payload.products !== undefined) {
+    inv.products = sanitizeProductItems(payload.products, ws.currencyCode);
+    if (inv.products.length > 0) inv.investmentMode = 'merchandise';
+  }
   if (payload.monthlyTarget !== undefined) {
     inv.monthlyTarget = round2(Math.max(0, Number(payload.monthlyTarget) || 0));
     if (payload.monthKey && ws.months[payload.monthKey]) {
@@ -1209,19 +1345,18 @@ export function applyRecordInvestmentEvent(
     monthKey?: string;
     paymentMethod?: PaymentMethod;
     creditToLedger?: boolean;
+    productId?: string;
+    unitsCount?: number;
+    saleCurrency?: string;
+    unitPriceInSaleCurrency?: number;
+    amountInSaleCurrency?: number;
+    exchangeRateUsed?: number;
     note?: string;
   }
 ): AppDatabase {
   const ws = db.currencyWorkspaces[db.profile.currencyCode];
   const inv = ws.investments.find((i) => i.id === id);
   if (!inv) throw new Error('Inversión no encontrada.');
-
-  const amt = round2(Math.max(0, Number(payload.amount) || 0));
-  if (payload.kind !== 'valuation_sync' && amt <= 0) {
-    throw new Error('El monto debe ser mayor que cero.');
-  }
-
-  lockDemoIfRealMutation(db);
 
   const nowIso = new Date().toISOString();
   const dateStr =
@@ -1232,55 +1367,127 @@ export function applyRecordInvestmentEvent(
   const method: PaymentMethod =
     payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
 
+  const unitsCount =
+    payload.unitsCount !== undefined ? round2(Math.max(0, Number(payload.unitsCount) || 0)) : undefined;
+
+  if (payload.kind === 'product_shrinkage') {
+    if (!payload.productId || !unitsCount || unitsCount <= 0) {
+      throw new Error('Indica el producto y la cantidad de unidades de merma.');
+    }
+  }
+
+  let saleCurr = (payload.saleCurrency || ws.currencyCode).toUpperCase();
+  let amountInSaleCurr = round2(
+    Math.max(0, Number(payload.amountInSaleCurrency ?? payload.amount) || 0)
+  );
+  let portfolioAmt = round2(Math.max(0, Number(payload.amount) || 0));
+  let usedRate: number | undefined = payload.exchangeRateUsed;
+
+  if (payload.kind === 'product_sale') {
+    if (!payload.productId || !unitsCount || unitsCount <= 0) {
+      throw new Error('Indica el producto y cuántas unidades vendiste.');
+    }
+    if (payload.unitPriceInSaleCurrency !== undefined && amountInSaleCurr <= 0) {
+      amountInSaleCurr = round2(unitsCount * Math.max(0, Number(payload.unitPriceInSaleCurrency) || 0));
+    }
+    if (amountInSaleCurr <= 0) {
+      throw new Error('El monto de venta debe ser mayor que cero.');
+    }
+
+    if (saleCurr === ws.currencyCode) {
+      portfolioAmt = amountInSaleCurr;
+      usedRate = 1;
+    } else if (usedRate !== undefined && Number(usedRate) > 0) {
+      // If user supplied custom rate (CUP per 1 unit, or direct conversion)
+      if (saleCurr === 'CUP' && ws.currencyCode !== 'CUP') {
+        portfolioAmt = round2(amountInSaleCurr / Number(usedRate));
+      } else if (ws.currencyCode === 'CUP' && saleCurr !== 'CUP') {
+        portfolioAmt = round2(amountInSaleCurr * Number(usedRate));
+      } else {
+        const conv = convertCurrencyAmount(
+          amountInSaleCurr,
+          saleCurr,
+          ws.currencyCode,
+          db.exchangeControl?.rates || {},
+          method
+        );
+        portfolioAmt = conv.converted;
+        usedRate = conv.effectiveRate;
+      }
+    } else {
+      const conv = convertCurrencyAmount(
+        amountInSaleCurr,
+        saleCurr,
+        ws.currencyCode,
+        db.exchangeControl?.rates || {},
+        method
+      );
+      portfolioAmt = conv.converted;
+      usedRate = conv.effectiveRate;
+    }
+  } else if (payload.kind !== 'valuation_sync' && payload.kind !== 'product_shrinkage' && portfolioAmt <= 0) {
+    throw new Error('El monto debe ser mayor que cero.');
+  }
+
+  lockDemoIfRealMutation(db);
+
   if (!Array.isArray(inv.events)) {
     inv.events = [];
   }
 
   let linkedEntryId: string | undefined;
   let linkedMonthKey: string | undefined;
+  let linkedCurrencyCode: string | undefined;
+
+  const prodObj = payload.productId
+    ? (inv.products || []).find((p) => p.id === payload.productId)
+    : undefined;
 
   if (
-    (payload.kind === 'return_payout' || payload.kind === 'capital_withdraw') &&
+    (payload.kind === 'return_payout' ||
+      payload.kind === 'capital_withdraw' ||
+      payload.kind === 'product_sale') &&
     payload.creditToLedger
   ) {
-    if (!ws.months[targetMk]) {
-      ws.months[targetMk] = createEmptyMonthCore(
-        targetMk,
-        ws.currentSalaryEfectivo,
-        ws.currentSalaryTransferencia,
-        ws.hasManutencionesDefault
-      );
-    }
+    const destCurrency = payload.kind === 'product_sale' ? saleCurr : ws.currencyCode;
+    const destAmount = payload.kind === 'product_sale' ? amountInSaleCurr : portfolioAmt;
+    const destWs = ensureCurrencyWorkspaceMonth(db, destCurrency, targetMk);
+
+    const conceptText =
+      payload.kind === 'product_sale'
+        ? `Venta: ${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || inv.name}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
+        : payload.kind === 'return_payout'
+          ? `Ganancia: ${inv.name}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
+          : `Retiro de capital: ${inv.name}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`;
+
     const ledgerEntry: LedgerEntry = {
       id: generateId(),
       monthKey: targetMk,
       date: dateStr,
       createdAt: nowIso,
       type: 'income',
-      amount: amt,
+      amount: destAmount,
       paymentMethod: method,
-      concept:
-        payload.kind === 'return_payout'
-          ? `Ganancia de inversión (${inv.name})${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
-          : `Recuperación de capital (${inv.name})${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`,
+      concept: conceptText,
       division: 'general',
-      investmentId: inv.id,
+      investmentId: destCurrency === ws.currencyCode ? inv.id : undefined,
       pillar: 'ingreso',
       note: payload.note?.trim() || undefined,
     };
-    ws.months[targetMk].entries.push(ledgerEntry);
-    ws.months[targetMk].updatedAt = nowIso;
+    destWs.months[targetMk].entries.push(ledgerEntry);
+    destWs.months[targetMk].updatedAt = nowIso;
     linkedEntryId = ledgerEntry.id;
     linkedMonthKey = targetMk;
+    linkedCurrencyCode = destCurrency;
   }
 
   if (payload.kind === 'valuation_sync') {
-    inv.currentEstimatedValue = amt;
+    inv.currentEstimatedValue = portfolioAmt;
   } else if (
     (payload.kind === 'capital_withdraw' || payload.kind === 'loss_writeoff') &&
     inv.currentEstimatedValue !== undefined
   ) {
-    inv.currentEstimatedValue = round2(Math.max(0, inv.currentEstimatedValue - amt));
+    inv.currentEstimatedValue = round2(Math.max(0, inv.currentEstimatedValue - portfolioAmt));
   }
 
   const evRec: InvestmentEventRecord = {
@@ -1288,33 +1495,50 @@ export function applyRecordInvestmentEvent(
     date: dateStr,
     createdAt: nowIso,
     kind: payload.kind,
-    amount: amt,
+    amount: portfolioAmt,
     paymentMethod:
-      payload.kind === 'return_payout' || payload.kind === 'capital_withdraw'
+      payload.kind === 'return_payout' ||
+      payload.kind === 'capital_withdraw' ||
+      payload.kind === 'product_sale'
         ? method
         : undefined,
     creditedToLedger: Boolean(linkedEntryId),
+    linkedCurrencyCode,
     linkedMonthKey,
     linkedEntryId,
+    productId: payload.productId,
+    unitsCount,
+    saleCurrency: payload.kind === 'product_sale' ? saleCurr : undefined,
+    unitPriceInSaleCurrency:
+      payload.unitPriceInSaleCurrency !== undefined
+        ? round2(Math.max(0, Number(payload.unitPriceInSaleCurrency) || 0))
+        : undefined,
+    amountInSaleCurrency: payload.kind === 'product_sale' ? amountInSaleCurr : undefined,
+    exchangeRateUsed: usedRate,
     note: payload.note?.trim() || undefined,
   };
 
   inv.events.unshift(evRec);
 
   const titleByKind: Record<InvestmentEventKind, string> = {
-    return_payout: `Ganancia cobrada en ${inv.name}: +${ws.currencySymbol}${amt.toFixed(2)}`,
-    capital_withdraw: `Capital recuperado de ${inv.name}: +${ws.currencySymbol}${amt.toFixed(2)}`,
-    loss_writeoff: `Pérdida / merma en ${inv.name}: -${ws.currencySymbol}${amt.toFixed(2)}`,
-    valuation_sync: `Valor actual actualizado en ${inv.name}: ${ws.currencySymbol}${amt.toFixed(2)}`,
+    return_payout: `Ganancia en ${inv.name}: +${ws.currencySymbol}${portfolioAmt.toFixed(2)}`,
+    capital_withdraw: `Retiro de capital en ${inv.name}: +${ws.currencySymbol}${portfolioAmt.toFixed(2)}`,
+    loss_writeoff: `Pérdida en ${inv.name}: -${ws.currencySymbol}${portfolioAmt.toFixed(2)}`,
+    valuation_sync: `Valor actualizado en ${inv.name}: ${ws.currencySymbol}${portfolioAmt.toFixed(2)}`,
+    product_sale: `Venta (${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}): +${amountInSaleCurr.toFixed(2)} ${saleCurr}`,
+    product_shrinkage: `Merma (${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''})`,
   };
 
   appendHistoryCore(db, {
     monthKey: targetMk,
-    currencyCode: ws.currencyCode,
+    currencyCode: linkedCurrencyCode || ws.currencyCode,
     eventType: 'investment_event',
     title: titleByKind[payload.kind],
-    detail: payload.note?.trim() || `Registrado en cartera (${ws.currencyCode})`,
-    amount: payload.kind === 'loss_writeoff' ? -amt : amt,
+    detail: payload.note?.trim() || inv.name,
+    amount:
+      payload.kind === 'loss_writeoff' || payload.kind === 'product_shrinkage'
+        ? -portfolioAmt
+        : portfolioAmt,
   });
 
   return syncActiveWorkspaceMirrors(db);
@@ -1337,7 +1561,9 @@ export function applyDeleteInvestmentEvent(
   inv.events = inv.events.filter((x) => x.id !== eventId);
 
   if (ev.creditedToLedger && ev.linkedMonthKey && ev.linkedEntryId) {
-    const mRec = ws.months[ev.linkedMonthKey];
+    const destCurr = (ev.linkedCurrencyCode || ws.currencyCode).toUpperCase();
+    const destWs = db.currencyWorkspaces[destCurr] || ws;
+    const mRec = destWs.months[ev.linkedMonthKey];
     if (mRec) {
       mRec.entries = mRec.entries.filter((e) => e.id !== ev.linkedEntryId);
       mRec.updatedAt = new Date().toISOString();
@@ -1397,6 +1623,9 @@ export function applyCreateDebt(
     monthlyTarget?: number;
     dueDate?: string;
     priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number;
+    fixedInterestAmount?: number;
     notes?: string;
     monthKey?: string;
     syncInitialCashflow?: boolean;
@@ -1410,7 +1639,7 @@ export function applyCreateDebt(
 
   const principal = round2(Math.max(0, Number(payload.principalAmount) || 0));
   if (principal <= 0) {
-    throw new Error('El monto total debe ser mayor que cero.');
+    throw new Error('El monto de capital debe ser mayor que cero.');
   }
 
   lockDemoIfRealMutation(db);
@@ -1421,6 +1650,15 @@ export function applyCreateDebt(
   const counterparty = payload.counterparty?.trim() || 'Sin especificar';
   const monthlyTarget = round2(Math.max(0, Number(payload.monthlyTarget) || 0));
   const priority: DebtPriority = payload.priority || 'media';
+  const interestMode: DebtInterestMode = payload.interestMode || 'none';
+  const interestRatePercent =
+    interestMode !== 'none' && payload.interestRatePercent !== undefined
+      ? round2(Math.max(0, Number(payload.interestRatePercent) || 0))
+      : undefined;
+  const fixedInterestAmount =
+    interestMode === 'fixed_total' && payload.fixedInterestAmount !== undefined
+      ? round2(Math.max(0, Number(payload.fixedInterestAmount) || 0))
+      : undefined;
 
   const debt: DebtDefinition = {
     id: generateId(),
@@ -1434,6 +1672,9 @@ export function applyCreateDebt(
         ? payload.dueDate
         : undefined,
     priority,
+    interestMode,
+    interestRatePercent,
+    fixedInterestAmount,
     notes: payload.notes?.trim() || undefined,
     active: true,
     createdAt: nowIso,
@@ -1469,7 +1710,7 @@ export function applyCreateDebt(
       paymentMethod: method,
       concept:
         kind === 'receivable'
-          ? `Préstamo entregado a ${counterparty}: ${debt.name}`
+          ? `Préstamo a ${counterparty}: ${debt.name}`
           : `Préstamo recibido de ${counterparty}: ${debt.name}`,
       division: 'general',
       pillar: kind === 'receivable' ? 'patrimonio' : 'ingreso',
@@ -1484,9 +1725,9 @@ export function applyCreateDebt(
     eventType: 'debt_created',
     title:
       kind === 'payable'
-        ? `Nueva deuda registrada (${ws.currencyCode}): ${debt.name}`
-        : `Nueva cuenta por cobrar (${ws.currencyCode}): ${debt.name}`,
-    detail: `${kind === 'payable' ? 'Acreedor' : 'Deudor'}: ${counterparty} · Total: ${ws.currencySymbol}${principal.toFixed(2)}`,
+        ? `Nueva deuda (${ws.currencyCode}): ${debt.name}`
+        : `Nuevo préstamo por cobrar (${ws.currencyCode}): ${debt.name}`,
+    detail: `${counterparty} · Capital: ${ws.currencySymbol}${principal.toFixed(2)}`,
     amount: kind === 'payable' ? -principal : principal,
   });
 
@@ -1503,6 +1744,9 @@ export function applyUpdateDebt(
     monthlyTarget?: number;
     dueDate?: string | null;
     priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number | null;
+    fixedInterestAmount?: number | null;
     notes?: string;
     active?: boolean;
   }
@@ -1532,6 +1776,27 @@ export function applyUpdateDebt(
     }
   }
   if (payload.priority) debt.priority = payload.priority;
+  if (payload.interestMode !== undefined) {
+    debt.interestMode = payload.interestMode;
+    if (payload.interestMode === 'none') {
+      delete debt.interestRatePercent;
+      delete debt.fixedInterestAmount;
+    }
+  }
+  if (payload.interestRatePercent !== undefined) {
+    if (payload.interestRatePercent === null || payload.interestRatePercent <= 0) {
+      delete debt.interestRatePercent;
+    } else {
+      debt.interestRatePercent = round2(Math.max(0, Number(payload.interestRatePercent) || 0));
+    }
+  }
+  if (payload.fixedInterestAmount !== undefined) {
+    if (payload.fixedInterestAmount === null || payload.fixedInterestAmount <= 0) {
+      delete debt.fixedInterestAmount;
+    } else {
+      debt.fixedInterestAmount = round2(Math.max(0, Number(payload.fixedInterestAmount) || 0));
+    }
+  }
   if (payload.notes !== undefined) debt.notes = payload.notes.trim() || undefined;
   if (typeof payload.active === 'boolean') debt.active = payload.active;
 
@@ -1544,6 +1809,7 @@ export function applyRecordDebtEvent(
   payload: {
     kind: DebtEventKind;
     amount: number;
+    interestPortion?: number;
     date?: string;
     monthKey?: string;
     paymentMethod?: PaymentMethod;
@@ -1595,8 +1861,8 @@ export function applyRecordDebtEvent(
       amount: amt,
       paymentMethod: method,
       concept: isPayable
-        ? `Abono a deuda (${debt.name} · ${debt.counterparty})${payload.note?.trim() ? ` — ${payload.note.trim()}` : ''}`
-        : `Cobro recibido (${debt.name} · ${debt.counterparty})${payload.note?.trim() ? ` — ${payload.note.trim()}` : ''}`,
+        ? `Abono: ${debt.name} (${debt.counterparty})${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
+        : `Cobro: ${debt.name} (${debt.counterparty})${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`,
       division: isPayable ? 'deudas' : 'general',
       debtId: debt.id,
       pillar: isPayable ? 'patrimonio' : 'ingreso',
@@ -1615,6 +1881,10 @@ export function applyRecordDebtEvent(
     createdAt: nowIso,
     kind: payload.kind,
     amount: amt,
+    interestPortion:
+      payload.kind === 'payment' && payload.interestPortion !== undefined
+        ? round2(Math.min(amt, Math.max(0, Number(payload.interestPortion) || 0)))
+        : undefined,
     paymentMethod: payload.kind === 'payment' ? method : undefined,
     syncedToLedger: Boolean(linkedEntryId),
     linkedMonthKey,
@@ -1631,7 +1901,9 @@ export function applyRecordDebtEvent(
         : `Cobro recibido en ${debt.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
       : payload.kind === 'increase'
         ? `Ampliación en ${debt.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
-        : `Descuento / ajuste en ${debt.name}: ${ws.currencySymbol}${amt.toFixed(2)}`;
+        : payload.kind === 'interest_charge'
+          ? `Interés cargado en ${debt.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
+          : `Descuento en ${debt.name}: -${ws.currencySymbol}${amt.toFixed(2)}`;
 
   appendHistoryCore(db, {
     monthKey: targetMk,
@@ -1719,6 +1991,8 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
   const invNegocioId = generateId();
   const invReservaId = generateId();
   const invUsdFondoId = generateId();
+  const prodAudifonosId = generateId();
+  const prodCargadoresId = generateId();
 
   const cupWs: CurrencyLedgerWorkspace = {
     currencyCode: 'CUP',
@@ -1730,26 +2004,73 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
     investments: [
       {
         id: invNegocioId,
-        name: 'Mercancía / Negocio Propio',
+        name: 'Compra-Venta Accesorios',
         category: 'negocio',
         monthlyTarget: 2500,
         platform: 'Efectivo y Transfermóvil',
         active: true,
         createdAt: now,
-        riskLevel: 'alto',
+        investmentMode: 'merchandise',
+        products: [
+          {
+            id: prodAudifonosId,
+            name: 'Audífonos Bluetooth',
+            purchaseCurrency: 'USD',
+            quantityBought: 6,
+            unitLabel: 'uds',
+            unitPurchaseCost: 7,
+            extraCost: 3,
+            salePricesByCurrency: { CUP: 3800, USD: 12 },
+            createdAt: now,
+          },
+          {
+            id: prodCargadoresId,
+            name: 'Cargadores Tipo C',
+            purchaseCurrency: 'CUP',
+            quantityBought: 10,
+            unitLabel: 'uds',
+            unitPurchaseCost: 950,
+            extraCost: 500,
+            salePricesByCurrency: { CUP: 1600, USD: 5 },
+            createdAt: now,
+          },
+        ],
+        riskLevel: 'moderado',
         liquidity: 'corto_plazo',
-        expectedRoiPercent: 25,
+        expectedRoiPercent: 35,
         maxAcceptableLossPercent: 15,
         events: [
           {
             id: generateId(),
             date: today,
             createdAt: now,
-            kind: 'return_payout',
-            amount: 650,
+            kind: 'product_sale',
+            amount: 7600,
             paymentMethod: 'efectivo',
             creditedToLedger: false,
-            note: 'Primera tanda vendida con margen positivo',
+            productId: prodAudifonosId,
+            unitsCount: 2,
+            saleCurrency: 'CUP',
+            unitPriceInSaleCurrency: 3800,
+            amountInSaleCurrency: 7600,
+            exchangeRateUsed: 1,
+            note: '2 unidades vendidas al contado en CUP',
+          },
+          {
+            id: generateId(),
+            date: today,
+            createdAt: now,
+            kind: 'product_sale',
+            amount: 3960,
+            paymentMethod: 'efectivo',
+            creditedToLedger: false,
+            productId: prodAudifonosId,
+            unitsCount: 1,
+            saleCurrency: 'USD',
+            unitPriceInSaleCurrency: 12,
+            amountInSaleCurrency: 12,
+            exchangeRateUsed: 330,
+            note: '1 unidad cobrada directo en USD',
           },
         ],
       },
@@ -1761,6 +2082,7 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         platform: 'Ahorro mensual',
         active: true,
         createdAt: now,
+        investmentMode: 'general',
         riskLevel: 'bajo',
         liquidity: 'inmediata',
         expectedRoiPercent: 10,
@@ -1772,13 +2094,15 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
       {
         id: generateId(),
         kind: 'payable',
-        name: 'Compra de equipo / teléfono a plazos',
+        name: 'Compra de teléfono a plazos',
         counterparty: 'Alejandro (Proveedor)',
         principalAmount: 6000,
-        monthlyTarget: 1500,
+        monthlyTarget: 1650,
         dueDate: `${dayPrefix}-28`,
         priority: 'alta',
-        notes: '4 cuotas mensuales de $1,500 CUP',
+        interestMode: 'fixed_total',
+        interestRatePercent: 10,
+        notes: 'Capital $6,000 + 10% interés pactado ($600)',
         active: true,
         createdAt: now,
         events: [
@@ -1787,10 +2111,11 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
             date: `${dayPrefix}-03`,
             createdAt: now,
             kind: 'payment',
-            amount: 1500,
+            amount: 1650,
+            interestPortion: 600,
             paymentMethod: 'transferencia',
             syncedToLedger: false,
-            note: 'Primera cuota pagada',
+            note: 'Primera cuota (cubre interés pactado + $1,050 de capital)',
           },
         ],
       },
@@ -1803,6 +2128,7 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         monthlyTarget: 0,
         dueDate: `${dayPrefix}-25`,
         priority: 'media',
+        interestMode: 'none',
         notes: 'Acordó devolverlo antes de fin de mes en efectivo',
         active: true,
         createdAt: now,

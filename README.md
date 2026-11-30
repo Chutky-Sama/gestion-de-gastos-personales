@@ -38,16 +38,14 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
 * **Arquitectura Visual Limpia con Barra Lateral Moderna (`v2.5.0`):**
   * **Menú Lateral Agrupado por Secciones:** Navegación fija y ordenada en *Operación Mensual* (`Libro Diario`, `Sobres del Mes`), *Compromisos y Patrimonio* (`Deudas y Préstamos`, `Inversiones`) y *Análisis y Herramientas* (`Informes y Gráficos`, `Cambio de Divisas`, `Historial y Respaldo`), eliminando la saturación de tarjetas repetidas entre pestañas.
   * **Cabecera Contextual con Saldos Vivos:** Consulta y cuadra en 1 clic tu **Efectivo**, **Transferencia** y **Total** desde cualquier sección sin ocupar media pantalla, con estética **Refined Soft Dark** (contraste suave sin destellos agresivos ni etiquetas repetitivas) y paneles secundarios desplegables bajo demanda.
-* **Módulo Integral de Deudas y Cuentas por Cobrar (`v2.5.0` · *Lo que debo / Lo que me deben*):**
-  * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos / Cuentas por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas / Archivo** en cada libreta de moneda (`CUP`, `USD`, `MLC`, etc.).
-  * Registra contraparte, prioridad (*Baja*, *Media*, *Alta*, *Urgente*), cuota mensual sugerida y **fecha límite** con alertas automáticas de cuentas vencidas o próximas a vencer.
-  * Anota **Abonos / Cobros parciales**, **Ampliaciones** y **Condonaciones / Descuentos** con sincronización opcional en **Efectivo** o **Transferencia** hacia el `Libro Diario` (y selección directa de deuda al anotar gastos en el sobre `Deudas`, sin duplicar saldos y con reversión limpia al eliminar).
-  * Sincroniza en 1 clic la suma de tus cuotas mensuales activas con el presupuesto del sobre **`Deudas`** del mes.
-* **Cartera de Inversiones con Gestión de Riesgos, Ganancias y Pérdidas (`v2.4.0`):**
-  * Clasifica cada inversión por **Nivel de Riesgo** (*Bajo*, *Medio*, *Alto*, *Especulativo*), **Liquidez** (*Inmediata 24h*, *7–30 días*, *Bloqueado*), **Retorno Esperado (`%`)** y **Stop-Loss / Pérdida Máxima Aceptable (`%`)**.
-  * Registra **Ganancias Cobradas** y **Retiros / Recuperación de Capital** con opción de acreditarlos automáticamente a tu saldo en **Efectivo** o **Transferencia** en el Libro Diario.
-  * Registra **Pérdidas / Mermas** (mercancía dañada, comisiones, caídas de valor) y **Tasaciones Manuales o Automáticas** del valor actual en cartera.
-  * Visualiza el **Termómetro de Riesgo Ponderado (`0–100`)**, anillo de exposición por riesgo, escenario de estrés, mapa divergente de Ganancias vs. Pérdidas (`ROI %`), alertas automáticas de Stop-Loss y barra de **Punto de Equilibrio (`Break-Even %`)**.
+* **Deudas y Préstamos con Cálculo de Intereses (`v2.6.0` · *Lo que debo / Lo que me deben*):**
+  * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
+  * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
+  * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
+* **Inversiones con Desglose de Compra-Venta Multi-Moneda (`v2.6.0`):**
+  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**.
+  * **Simulador Instantáneo y Control de Stock:** Calcula al momento el costo real por unidad, margen de ganancia (`$` y `%`), unidades necesarias para recuperar la inversión, stock disponible en vivo, mermas y cobros reales en una o varias monedas con acreditación opcional al `Libro Diario` de la moneda cobrada.
+  * Mantiene también el modo **Ahorro / Capital General** con niveles de riesgo, liquidez, ganancias, retiros y tope de pérdida.
 * **Centro de Informes y Gráficos (`Informes y Gráficos` · 100% Offline):**
   * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)** por categorías del hogar, sobres o pilares Kakeibo; **Curva Diaria de Saldos** (Total, Efectivo y Transferencia); **Barras Verticales Comparativas** (5 semanas y Planificado vs. Real); ** División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
 * **Ventanas Emergentes Protegidas:** Ningún modal se cierra al hacer clic accidental fuera de él, evitando perder cambios sin guardar.

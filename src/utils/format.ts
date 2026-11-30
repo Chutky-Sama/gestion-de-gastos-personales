@@ -57,13 +57,13 @@ export const KAKEIBO_PILLARS: Record<
   { label: string; asianTag: string; colorClass: string; desc: string }
 > = {
   supervivencia: {
-    label: 'Supervivencia / Necesidad',
+    label: 'Necesario',
     asianTag: '必需',
     colorClass: 'pillar-cyan',
     desc: 'Vivienda, alimentación básica, transporte esencial y servicios.',
   },
   opcional: {
-    label: 'Opcional / Gusto',
+    label: 'Gusto',
     asianTag: '娯楽',
     colorClass: 'pillar-emerald',
     desc: 'Salidas, antojos, compras personales y entretenimiento.',
@@ -75,34 +75,34 @@ export const KAKEIBO_PILLARS: Record<
     desc: 'Libros, cursos, salud preventiva y crecimiento personal.',
   },
   imprevisto: {
-    label: 'Extra / Imprevisto',
+    label: 'Imprevisto',
     asianTag: '特別',
     colorClass: 'pillar-amber',
-    desc: 'Reparaciones, emergencias médicas, regalos o eventos únicos.',
+    desc: 'Reparaciones, emergencias, regalos o eventos únicos.',
   },
   patrimonio: {
-    label: 'Patrimonio / Deuda',
+    label: 'Patrimonio y Deuda',
     asianTag: '資産',
     colorClass: 'pillar-violet',
-    desc: 'Aportes a inversiones o amortización de deudas.',
+    desc: 'Aportes a inversiones o pagos de deudas.',
   },
   ingreso: {
-    label: 'Entrada de Dinero',
+    label: 'Ingreso',
     asianTag: '収入',
     colorClass: 'pillar-emerald',
-    desc: 'Ingresos extra, bonos, ventas o reembolsos a favor.',
+    desc: 'Entradas extra, bonos, ventas o reembolsos.',
   },
   ajuste: {
-    label: 'Ajuste / Arqueo',
+    label: 'Cuadre',
     asianTag: '調整',
     colorClass: 'pillar-magenta',
-    desc: 'Modificación directa o cuadre del saldo en Efectivo o Transferencia.',
+    desc: 'Cuadre directo del saldo en Efectivo o Transferencia.',
   },
   traspaso: {
-    label: 'Cambio Efectivo ⇄ Transf.',
+    label: 'Efectivo ⇄ Transf.',
     asianTag: '振替',
     colorClass: 'pillar-cyan',
-    desc: 'Extracción en Caja Extra / Cajero o paso de dinero entre Efectivo y Transferencia.',
+    desc: 'Paso de dinero entre Efectivo y Transferencia.',
   },
 };
 
@@ -110,14 +110,14 @@ export const INVESTMENT_CATEGORIES: Record<
   InvestmentCategory,
   { label: string; badge: string }
 > = {
-  negocio: { label: 'Negocio Propio / Mercancía / Emprendimiento', badge: 'NEGOCIO' },
-  divisas: { label: 'Ahorro / Compra de Divisas (USD, EUR, MLC)', badge: 'DIVISAS' },
-  ahorro_meta: { label: 'Fondo de Emergencia / Meta Fuerte', badge: 'FONDO' },
+  negocio: { label: 'Compra-Venta / Negocio Propio', badge: 'NEGOCIO' },
+  divisas: { label: 'Compra y Ahorro de Divisas', badge: 'DIVISAS' },
+  ahorro_meta: { label: 'Fondo de Reserva / Meta', badge: 'FONDO' },
   cripto: { label: 'Criptoactivos (USDT, BTC...)', badge: 'CRIPTO' },
-  acciones_etf: { label: 'Acciones / ETFs / Bolsa', badge: 'ETF·BOLSA' },
-  renta_fija: { label: 'Plazo Fijo / Cuenta Remunerada', badge: 'RENTA FIJA' },
-  bienes_raices: { label: 'Bienes Raíces / Inmuebles', badge: 'INMUEBLES' },
-  otro: { label: 'Otra Inversión', badge: 'ACTIVO' },
+  acciones_etf: { label: 'Acciones y Fondos', badge: 'BOLSA' },
+  renta_fija: { label: 'Plazo Fijo / Interés Fijo', badge: 'PLAZO FIJO' },
+  bienes_raices: { label: 'Inmuebles y Equipos', badge: 'ACTIVOS' },
+  otro: { label: 'Otra Inversión', badge: 'OTRO' },
 };
 
 export const INVESTMENT_RISK_META: Record<
@@ -131,32 +131,32 @@ export const INVESTMENT_RISK_META: Record<
   }
 > = {
   bajo: {
-    label: 'Riesgo Bajo · Conservador',
+    label: 'Riesgo Bajo',
     shortLabel: 'Bajo',
     badgeClass: 'risk-low',
     hex: '#00f5a0',
-    desc: 'Reserva, plazo fijo o resguardo estable con muy poca probabilidad de pérdida.',
+    desc: 'Reserva estable con muy poca probabilidad de pérdida.',
   },
   moderado: {
-    label: 'Riesgo Moderado · Equilibrado',
+    label: 'Riesgo Moderado',
     shortLabel: 'Moderado',
     badgeClass: 'risk-medium',
     hex: '#00f0ff',
-    desc: 'Divisas, bienes raíces o fondos equilibrados con fluctuación moderada.',
+    desc: 'Divisas o activos equilibrados con variación moderada.',
   },
   alto: {
-    label: 'Riesgo Alto · Dinámico',
+    label: 'Riesgo Alto',
     shortLabel: 'Alto',
     badgeClass: 'risk-high',
     hex: '#ffb800',
-    desc: 'Mercancía, inventario, bolsa o negocio propio sujeto a ventas y mermas.',
+    desc: 'Mercancía o negocio sujeto a ritmo de ventas y mermas.',
   },
   especulativo: {
-    label: 'Riesgo Especulativo · Muy Alto',
-    shortLabel: 'Especulativo',
+    label: 'Riesgo Muy Alto',
+    shortLabel: 'Muy Alto',
     badgeClass: 'risk-speculative',
     hex: '#ff2a85',
-    desc: 'Criptoactivos volátiles o apuestas de alto retorno donde el capital puede caer fuerte.',
+    desc: 'Activos volátiles donde el capital puede variar fuerte.',
   },
 };
 
@@ -165,24 +165,24 @@ export const INVESTMENT_LIQUIDITY_META: Record<
   { label: string; shortLabel: string; desc: string }
 > = {
   inmediata: {
-    label: 'Liquidez Inmediata (24h)',
+    label: 'Inmediata (hoy mismo)',
     shortLabel: 'Inmediata',
-    desc: 'Puedes convertirlo en Efectivo o Transferencia hoy mismo.',
+    desc: 'Disponible de inmediato en Efectivo o Transferencia.',
   },
   corto_plazo: {
-    label: 'Corto Plazo (7–30 días)',
+    label: 'Corto plazo (7–30 días)',
     shortLabel: '7–30 días',
-    desc: 'Requiere vender mercancía o esperar liquidación corta.',
+    desc: 'Requiere vender unidades o esperar cierre corto.',
   },
   mediano_plazo: {
-    label: 'Mediano Plazo (1–6 meses)',
+    label: 'Mediano plazo (1–6 meses)',
     shortLabel: '1–6 meses',
-    desc: 'Plazos fijos cortos o ciclos de retorno trimestrales.',
+    desc: 'Ciclos de retorno de varios meses.',
   },
   largo_plazo: {
-    label: 'Largo Plazo / Bloqueado',
-    shortLabel: 'Bloqueado',
-    desc: 'Capital inmovilizado en equipos, inmuebles o plazos largos.',
+    label: 'Largo plazo',
+    shortLabel: 'Largo plazo',
+    desc: 'Capital invertido en equipos o plazos largos.',
   },
 };
 
@@ -191,24 +191,34 @@ export const INVESTMENT_EVENT_META: Record<
   { label: string; badge: string; tone: 'emerald' | 'cyan' | 'rose' | 'violet' }
 > = {
   return_payout: {
-    label: 'Ganancia / Rendimiento Cobrado',
+    label: 'Ganancia Cobrada',
     badge: 'GANANCIA',
     tone: 'emerald',
   },
   capital_withdraw: {
-    label: 'Retiro / Recuperación de Capital',
+    label: 'Retiro de Capital',
     badge: 'RETIRO',
     tone: 'cyan',
   },
   loss_writeoff: {
-    label: 'Pérdida / Merma / Desvalorización',
+    label: 'Pérdida de Capital',
     badge: 'PÉRDIDA',
     tone: 'rose',
   },
   valuation_sync: {
-    label: 'Actualización de Valor Actual',
-    badge: 'TASACIÓN',
+    label: 'Valor Actualizado',
+    badge: 'VALOR',
     tone: 'violet',
+  },
+  product_sale: {
+    label: 'Venta de Producto',
+    badge: 'VENTA',
+    tone: 'emerald',
+  },
+  product_shrinkage: {
+    label: 'Merma de Stock',
+    badge: 'MERMA',
+    tone: 'rose',
   },
 };
 
@@ -226,9 +236,9 @@ export function getDivisionLabel(
     case 'inversiones':
       return 'Inversiones';
     case 'bolsillo':
-      return 'Dinero de Bolsillo';
+      return 'Dinero Libre';
     case 'general':
-      return 'Dinero General';
+      return 'Saldo Total';
     default: {
       const found = customEnvelopes.find((c) => c.id === division);
       return found ? found.name : division;

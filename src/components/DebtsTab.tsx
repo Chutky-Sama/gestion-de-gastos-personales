@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
@@ -14,6 +15,7 @@ import {
   Edit3,
   HandCoins,
   History,
+  Percent,
   Plus,
   RefreshCw,
   Scale,
@@ -26,10 +28,12 @@ import {
   DebtComputedMetrics,
   computeDebtAnalytics,
   getTodayDateString,
+  round2,
 } from '../../shared/calculations';
 import {
   DebtDefinition,
   DebtEventKind,
+  DebtInterestMode,
   DebtKind,
   DebtPriority,
   MonthRecord,
@@ -53,6 +57,9 @@ interface DebtsTabProps {
     monthlyTarget?: number;
     dueDate?: string;
     priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number;
+    fixedInterestAmount?: number;
     notes?: string;
     syncInitialCashflow?: boolean;
     paymentMethod?: PaymentMethod;
@@ -66,6 +73,9 @@ interface DebtsTabProps {
       monthlyTarget?: number;
       dueDate?: string | null;
       priority?: DebtPriority;
+      interestMode?: DebtInterestMode;
+      interestRatePercent?: number | null;
+      fixedInterestAmount?: number | null;
       notes?: string;
       active?: boolean;
     }
@@ -75,6 +85,7 @@ interface DebtsTabProps {
     payload: {
       kind: DebtEventKind;
       amount: number;
+      interestPortion?: number;
       date?: string;
       monthKey?: string;
       paymentMethod?: PaymentMethod;
@@ -89,11 +100,26 @@ interface DebtsTabProps {
 type DebtViewMode = 'payable' | 'receivable' | 'settled';
 
 const PRIORITY_META: Record<DebtPriority, { label: string; badgeClass: string }> = {
-  baja: { label: 'Prioridad Baja', badgeClass: 'debt-prio-low' },
+  baja: { label: 'Baja', badgeClass: 'debt-prio-low' },
   media: { label: 'Normal', badgeClass: 'debt-prio-medium' },
-  alta: { label: 'Prioridad Alta', badgeClass: 'debt-prio-high' },
+  alta: { label: 'Alta', badgeClass: 'debt-prio-high' },
   urgente: { label: 'Urgente', badgeClass: 'debt-prio-urgent' },
 };
+
+function formatInterestBadge(d: DebtDefinition, symbol: string): string | null {
+  const mode = d.interestMode || 'none';
+  if (mode === 'none') return null;
+  if (mode === 'fixed_total') {
+    if (d.fixedInterestAmount && d.fixedInterestAmount > 0) {
+      return `Interés fijo +${formatMoney(d.fixedInterestAmount, symbol)}`;
+    }
+    return `Interés fijo ${d.interestRatePercent || 0}%`;
+  }
+  if (mode === 'simple_monthly') {
+    return `${d.interestRatePercent || 0}% mensual simple`;
+  }
+  return `${d.interestRatePercent || 0}% mensual compuesto`;
+}
 
 export const DebtsTab: React.FC<DebtsTabProps> = ({
   monthKey,
@@ -125,6 +151,9 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
   const [monthlyTargetStr, setMonthlyTargetStr] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [priority, setPriority] = useState<DebtPriority>('media');
+  const [interestMode, setInterestMode] = useState<DebtInterestMode>('none');
+  const [fixedInputType, setFixedInputType] = useState<'percent' | 'amount'>('percent');
+  const [interestValStr, setInterestValStr] = useState('');
   const [notes, setNotes] = useState('');
   const [syncInitialCashflow, setSyncInitialCashflow] = useState(false);
   const [initialMethod, setInitialMethod] = useState<PaymentMethod>('efectivo');
@@ -133,10 +162,12 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
   // Per-card history drawer
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
 
-  // Event modal (Payment / Collection / Increase / Forgiven)
+  // Event modal (Payment / Collection / Increase / Interest Charge / Discount)
   const [eventModalItem, setEventModalItem] = useState<DebtComputedMetrics | null>(null);
   const [eventKind, setEventKind] = useState<DebtEventKind>('payment');
   const [eventAmountStr, setEventAmountStr] = useState('');
+  const [eventInterestPortionStr, setEventInterestPortionStr] = useState('');
+  const [customInterestSplit, setCustomInterestSplit] = useState(false);
   const [eventDate, setEventDate] = useState(getTodayDateString());
   const [eventMethod, setEventMethod] = useState<PaymentMethod>('efectivo');
   const [eventSyncLedger, setEventSyncLedger] = useState(true);
@@ -151,6 +182,9 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
   const [editMonthlyStr, setEditMonthlyStr] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
   const [editPriority, setEditPriority] = useState<DebtPriority>('media');
+  const [editInterestMode, setEditInterestMode] = useState<DebtInterestMode>('none');
+  const [editFixedInputType, setEditFixedInputType] = useState<'percent' | 'amount'>('percent');
+  const [editInterestValStr, setEditInterestValStr] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editActive, setEditActive] = useState(true);
 
@@ -162,6 +196,29 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
       return item.debt.active && !item.isSettled && item.debt.kind === viewMode;
     });
   }, [analytics.items, viewMode]);
+
+  // Live preview of interest while creating
+  const createInterestPreview = useMemo(() => {
+    const cap = Math.max(0, parseFloat(principalStr) || 0);
+    const val = Math.max(0, parseFloat(interestValStr) || 0);
+    const quota = Math.max(0, parseFloat(monthlyTargetStr) || 0);
+    if (cap <= 0 || interestMode === 'none' || val <= 0) return null;
+
+    if (interestMode === 'fixed_total') {
+      const fixedInt =
+        fixedInputType === 'amount' ? round2(val) : round2((cap * val) / 100);
+      return {
+        summary: `Capital ${formatMoney(cap, currencySymbol)} + Interés pactado ${formatMoney(fixedInt, currencySymbol)} = Total ${formatMoney(cap + fixedInt, currencySymbol)}`,
+        warnQuota: false,
+      };
+    }
+
+    const monthlyInt = round2((cap * val) / 100);
+    return {
+      summary: `Genera aprox. ${formatMoney(monthlyInt, currencySymbol)} de interés al mes (${val}% ${interestMode === 'compound_monthly' ? 'compuesto' : 'simple'})`,
+      warnQuota: quota > 0 && quota <= monthlyInt,
+    };
+  }, [principalStr, interestValStr, monthlyTargetStr, interestMode, fixedInputType, currencySymbol]);
 
   const handleOpenCreatorForCurrentTab = () => {
     if (!isCreatorOpen) {
@@ -176,6 +233,23 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     const principal = parseFloat(principalStr);
     if (!name.trim() || Number.isNaN(principal) || principal <= 0) return;
 
+    const rawIntVal = Math.max(0, parseFloat(interestValStr) || 0);
+    let interestRatePercent: number | undefined;
+    let fixedInterestAmount: number | undefined;
+
+    if (interestMode === 'fixed_total' && rawIntVal > 0) {
+      if (fixedInputType === 'amount') {
+        fixedInterestAmount = round2(rawIntVal);
+      } else {
+        interestRatePercent = round2(rawIntVal);
+      }
+    } else if (
+      (interestMode === 'simple_monthly' || interestMode === 'compound_monthly') &&
+      rawIntVal > 0
+    ) {
+      interestRatePercent = round2(rawIntVal);
+    }
+
     setCreating(true);
     try {
       await onCreateDebt({
@@ -186,6 +260,9 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
         monthlyTarget: Math.max(0, parseFloat(monthlyTargetStr) || 0),
         dueDate: dueDate || undefined,
         priority,
+        interestMode: rawIntVal > 0 ? interestMode : 'none',
+        interestRatePercent,
+        fixedInterestAmount,
         notes: notes.trim() || undefined,
         syncInitialCashflow,
         paymentMethod: initialMethod,
@@ -195,6 +272,8 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
       setPrincipalStr('');
       setMonthlyTargetStr('');
       setDueDate('');
+      setInterestMode('none');
+      setInterestValStr('');
       setNotes('');
       setSyncInitialCashflow(false);
       setViewMode(kind);
@@ -212,6 +291,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     );
     setEventMethod('efectivo');
     setEventSyncLedger(initialKind === 'payment');
+    setCustomInterestSplit(false);
     setEventNote('');
 
     if (initialKind === 'payment') {
@@ -219,9 +299,15 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
         item.debt.monthlyTarget > 0
           ? Math.min(item.remainingBalance, item.debt.monthlyTarget)
           : item.remainingBalance;
-      setEventAmountStr(suggested > 0 ? String(suggested) : '');
+      const amtStr = suggested > 0 ? String(suggested) : '';
+      setEventAmountStr(amtStr);
+      const autoInt = round2(Math.min(suggested, item.pendingInterest));
+      setEventInterestPortionStr(autoInt > 0 ? String(autoInt) : '0');
+    } else if (initialKind === 'interest_charge' && item.estimatedMonthlyInterest > 0) {
+      setEventAmountStr(String(item.estimatedMonthlyInterest));
     } else {
       setEventAmountStr('');
+      setEventInterestPortionStr('0');
     }
   };
 
@@ -231,11 +317,23 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     const amt = parseFloat(eventAmountStr);
     if (Number.isNaN(amt) || amt <= 0) return;
 
+    let interestPortion: number | undefined;
+    if (eventKind === 'payment' && eventModalItem.pendingInterest > 0) {
+      if (customInterestSplit) {
+        interestPortion = round2(
+          Math.min(amt, Math.max(0, parseFloat(eventInterestPortionStr) || 0))
+        );
+      } else {
+        interestPortion = round2(Math.min(amt, eventModalItem.pendingInterest));
+      }
+    }
+
     setSavingEvent(true);
     try {
       await onRecordDebtEvent(eventModalItem.debt.id, {
         kind: eventKind,
         amount: amt,
+        interestPortion,
         date: eventDate,
         monthKey: eventDate.slice(0, 7) || monthKey,
         paymentMethod: eventMethod,
@@ -256,6 +354,19 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     setEditMonthlyStr(String(debt.monthlyTarget || 0));
     setEditDueDate(debt.dueDate || '');
     setEditPriority(debt.priority || 'media');
+    const mode = debt.interestMode || 'none';
+    setEditInterestMode(mode);
+    if (mode === 'fixed_total' && debt.fixedInterestAmount && debt.fixedInterestAmount > 0) {
+      setEditFixedInputType('amount');
+      setEditInterestValStr(String(debt.fixedInterestAmount));
+    } else {
+      setEditFixedInputType('percent');
+      setEditInterestValStr(
+        debt.interestRatePercent && debt.interestRatePercent > 0
+          ? String(debt.interestRatePercent)
+          : ''
+      );
+    }
     setEditNotes(debt.notes || '');
     setEditActive(debt.active);
   };
@@ -266,6 +377,9 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     const principal = parseFloat(editPrincipalStr);
     if (Number.isNaN(principal) || principal <= 0) return;
 
+    const rawVal = Math.max(0, parseFloat(editInterestValStr) || 0);
+    const effectiveMode: DebtInterestMode = rawVal > 0 ? editInterestMode : 'none';
+
     await onUpdateDebt(editingDebt.id, {
       name: editName.trim(),
       counterparty: editCounterparty.trim() || 'Particular',
@@ -273,6 +387,17 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
       monthlyTarget: Math.max(0, parseFloat(editMonthlyStr) || 0),
       dueDate: editDueDate || null,
       priority: editPriority,
+      interestMode: effectiveMode,
+      interestRatePercent:
+        effectiveMode === 'none'
+          ? null
+          : effectiveMode === 'fixed_total' && editFixedInputType === 'amount'
+            ? null
+            : round2(rawVal),
+      fixedInterestAmount:
+        effectiveMode === 'fixed_total' && editFixedInputType === 'amount'
+          ? round2(rawVal)
+          : null,
       notes: editNotes.trim(),
       active: editActive,
     });
@@ -284,13 +409,25 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
     analytics.totalPayableMonthlyTarget > 0 &&
     Math.abs(analytics.totalPayableMonthlyTarget - currentDeudasEnvelopePlanned) > 0.01;
 
+  // Live payment split preview in event modal
+  const paymentSplitPreview = useMemo(() => {
+    if (!eventModalItem || eventKind !== 'payment') return null;
+    const amt = Math.max(0, parseFloat(eventAmountStr) || 0);
+    if (amt <= 0 || eventModalItem.pendingInterest <= 0) return null;
+    const intPart = customInterestSplit
+      ? round2(Math.min(amt, Math.max(0, parseFloat(eventInterestPortionStr) || 0)))
+      : round2(Math.min(amt, eventModalItem.pendingInterest));
+    const capPart = round2(Math.max(0, amt - intPart));
+    return { intPart, capPart };
+  }, [eventModalItem, eventKind, eventAmountStr, eventInterestPortionStr, customInterestSplit]);
+
   return (
     <div className="debts-root">
       {/* 1. Clean 4-Card Summary Row */}
       <div className="debts-kpi-grid">
         <div className="neon-card">
           <div className="kpi-header">
-            <span className="kpi-label">Lo que Debo ({currencyCode})</span>
+            <span className="kpi-label">Lo que Debo</span>
             <ArrowUpRight size={15} className="text-magenta" />
           </div>
           <div className="kpi-value text-magenta">
@@ -303,18 +440,27 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 {formatMoney(analytics.totalPayableMonthlyTarget, currencySymbol)}
               </strong>
             </span>
-            <span>
-              Abonado mes:{' '}
-              <strong className="mono text-emerald">
-                {formatMoney(analytics.payablePaidThisMonth, currencySymbol)}
-              </strong>
-            </span>
+            {analytics.totalPayableInterestPaid > 0 ? (
+              <span>
+                Interés pagado:{' '}
+                <strong className="mono text-amber">
+                  {formatMoney(analytics.totalPayableInterestPaid, currencySymbol)}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Abonado mes:{' '}
+                <strong className="mono text-emerald">
+                  {formatMoney(analytics.payablePaidThisMonth, currencySymbol)}
+                </strong>
+              </span>
+            )}
           </div>
         </div>
 
         <div className="neon-card">
           <div className="kpi-header">
-            <span className="kpi-label">Lo que Me Deben ({currencyCode})</span>
+            <span className="kpi-label">Lo que Me Deben</span>
             <ArrowDownLeft size={15} className="text-emerald" />
           </div>
           <div className="kpi-value text-emerald">
@@ -322,20 +468,29 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
           </div>
           <div className="kpi-sub">
             <span>
-              Cuentas activas: <strong className="mono">{analytics.activeReceivableCount}</strong>
-            </span>
-            <span>
               Ya cobrado:{' '}
               <strong className="mono text-cyan">
                 {formatMoney(analytics.totalReceivableCollected, currencySymbol)}
               </strong>
             </span>
+            {analytics.totalReceivableInterestEarned > 0 ? (
+              <span>
+                Ganancia interés:{' '}
+                <strong className="mono text-emerald">
+                  +{formatMoney(analytics.totalReceivableInterestEarned, currencySymbol)}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                Activas: <strong className="mono">{analytics.activeReceivableCount}</strong>
+              </span>
+            )}
           </div>
         </div>
 
         <div className="neon-card">
           <div className="kpi-header">
-            <span className="kpi-label">Posición Neta</span>
+            <span className="kpi-label">Balance Neto</span>
             <Scale size={15} className="text-cyan" />
           </div>
           <div
@@ -354,7 +509,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
               {analytics.netDebtPosition > 0.009
                 ? 'Te deben más de lo que debes'
                 : analytics.netDebtPosition < -0.009
-                  ? 'Saldo neto pendiente por pagar'
+                  ? 'Diferencia pendiente por pagar'
                   : 'Sin saldo neto pendiente'}
             </span>
           </div>
@@ -362,7 +517,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
 
         <div className="neon-card">
           <div className="kpi-header">
-            <span className="kpi-label">Vencimientos y Avance</span>
+            <span className="kpi-label">Vencimientos</span>
             <Clock size={15} className="text-violet" />
           </div>
           <div className="kpi-value">
@@ -417,7 +572,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
             onClick={() => setViewMode('settled')}
           >
             <CheckCircle2 size={15} />
-            Saldadas / Archivo
+            Saldadas
             <span className="seg-count">{analytics.settledCount}</span>
           </button>
         </div>
@@ -427,10 +582,10 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title="Actualiza el presupuesto del sobre Deudas de este mes con la suma de cuotas mensuales activas"
+              title="Actualiza el apartado Deudas del presupuesto de este mes con la suma de cuotas activas"
               onClick={() => onSyncEnvelopeQuota!(analytics.totalPayableMonthlyTarget)}
             >
-              <RefreshCw size={14} /> Ajustar Sobre Deudas a{' '}
+              <RefreshCw size={14} /> Ajustar Presupuesto a{' '}
               {formatMoney(analytics.totalPayableMonthlyTarget, currencySymbol)}
             </button>
           )}
@@ -466,9 +621,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
               marginBottom: '16px',
             }}
           >
-            <h4 style={{ margin: 0, fontSize: '0.98rem' }}>
-              Registrar Nueva Deuda o Cuenta por Cobrar ({currencyCode})
-            </h4>
+            <h4 style={{ margin: 0, fontSize: '0.98rem' }}>Nueva Deuda o Préstamo</h4>
 
             <div className="segmented-control">
               <button
@@ -497,8 +650,8 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 className="neon-input"
                 placeholder={
                   kind === 'payable'
-                    ? 'Ej. Compra a plazos, préstamo familiar...'
-                    : 'Ej. Dinero prestado, mercancía fiada...'
+                    ? 'Ej. Compra a plazos, préstamo recibido...'
+                    : 'Ej. Préstamo entregado, venta fiada...'
                 }
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -513,14 +666,14 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 type="text"
                 required
                 className="neon-input"
-                placeholder="Nombre de la persona o entidad"
+                placeholder="Persona o entidad"
                 value={counterparty}
                 onChange={(e) => setCounterparty(e.target.value)}
               />
             </div>
 
             <div>
-              <label className="field-label">Monto total acordado ({currencySymbol})</label>
+              <label className="field-label">Capital inicial ({currencySymbol})</label>
               <input
                 type="number"
                 step="0.01"
@@ -567,23 +720,144 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as DebtPriority)}
               >
-                <option value="baja">Prioridad Baja</option>
-                <option value="media">Normal / Media</option>
-                <option value="alta">Prioridad Alta</option>
+                <option value="baja">Baja</option>
+                <option value="media">Normal</option>
+                <option value="alta">Alta</option>
                 <option value="urgente">Urgente</option>
               </select>
             </div>
+          </div>
 
-            <div style={{ gridColumn: 'span 2' }}>
-              <label className="field-label">Notas o condiciones (Opcional)</label>
-              <input
-                type="text"
-                className="neon-input"
-                placeholder="Ej. Sin intereses, pagar los días 15 por transferencia..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
+          {/* Clean Interest Configuration Block */}
+          <div className="debt-interest-config-box">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Percent size={14} className="text-cyan" /> Condición de intereses
+              </span>
+
+              <div className="segmented-control">
+                <button
+                  type="button"
+                  className={`seg-btn ${interestMode === 'none' ? 'active' : ''}`}
+                  onClick={() => setInterestMode('none')}
+                >
+                  Sin interés
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${interestMode === 'fixed_total' ? 'active' : ''}`}
+                  onClick={() => setInterestMode('fixed_total')}
+                >
+                  Fijo total
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${interestMode === 'simple_monthly' ? 'active' : ''}`}
+                  onClick={() => setInterestMode('simple_monthly')}
+                >
+                  Mensual simple
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${interestMode === 'compound_monthly' ? 'active' : ''}`}
+                  onClick={() => setInterestMode('compound_monthly')}
+                >
+                  Mensual compuesto
+                </button>
+              </div>
             </div>
+
+            {interestMode !== 'none' && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    interestMode === 'fixed_total' ? 'auto 180px 1fr' : '200px 1fr',
+                  gap: '12px',
+                  alignItems: 'center',
+                  marginTop: '12px',
+                }}
+              >
+                {interestMode === 'fixed_total' && (
+                  <div className="mini-fee-toggle">
+                    <button
+                      type="button"
+                      className={fixedInputType === 'percent' ? 'active' : ''}
+                      onClick={() => setFixedInputType('percent')}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      className={fixedInputType === 'amount' ? 'active' : ''}
+                      onClick={() => setFixedInputType('amount')}
+                    >
+                      {currencySymbol}
+                    </button>
+                  </div>
+                )}
+
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="neon-input mono-input"
+                  placeholder={
+                    interestMode === 'fixed_total' && fixedInputType === 'amount'
+                      ? `Monto (${currencySymbol})`
+                      : 'Ej. 10 (%)'
+                  }
+                  value={interestValStr}
+                  onChange={(e) => setInterestValStr(e.target.value)}
+                />
+
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  {createInterestPreview ? (
+                    <>
+                      <span className="text-cyan">{createInterestPreview.summary}</span>
+                      {createInterestPreview.warnQuota && (
+                        <div className="text-amber" style={{ marginTop: '3px' }}>
+                          Atención: la cuota mensual es menor o igual al interés mensual; el capital no bajará con esa cuota.
+                        </div>
+                      )}
+                    </>
+                  ) : interestMode === 'fixed_total' ? (
+                    'Se suma una sola vez al capital acordado.'
+                  ) : interestMode === 'simple_monthly' ? (
+                    'Se calcula cada mes cumplido sobre el capital pendiente.'
+                  ) : (
+                    'Se calcula cada mes sobre capital + intereses acumulados.'
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ marginTop: '12px' }}>
+            <label className="field-label">Notas o condiciones (Opcional)</label>
+            <input
+              type="text"
+              className="neon-input"
+              placeholder="Ej. Pagar los días 15 por transferencia..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           </div>
 
           <div
@@ -611,7 +885,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   {kind === 'receivable'
                     ? 'Entregué este dinero hoy desde mi saldo actual (descontar del Libro Diario)'
-                    : 'Recibí este dinero prestado hoy (sumar entrada al Libro Diario)'}
+                    : 'Recibí este dinero prestado hoy (sumar al Libro Diario)'}
                 </span>
               </div>
 
@@ -660,15 +934,15 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
         <div className="neon-card empty-state">
           <h4 style={{ margin: '0 0 6px', color: 'var(--text-primary)' }}>
             {viewMode === 'payable'
-              ? `No tienes deudas pendientes por pagar en ${currencyCode}`
+              ? 'No tienes deudas pendientes por pagar'
               : viewMode === 'receivable'
-                ? `Nadie tiene cuentas pendientes contigo en ${currencyCode}`
+                ? 'Nadie tiene cuentas pendientes contigo'
                 : 'Aún no hay cuentas saldadas o archivadas'}
           </h4>
           <p style={{ margin: 0, fontSize: '0.86rem' }}>
             {viewMode === 'settled'
               ? 'Cuando completes el 100% de una deuda o cobro aparecerá aquí automáticamente.'
-              : 'Usa el botón «+ Nueva Cuenta» para llevar el control detallado de abonos y fechas.'}
+              : 'Usa el botón «+ Nueva Cuenta» para registrar capital, intereses, abonos y vencimientos.'}
           </p>
         </div>
       ) : (
@@ -679,12 +953,17 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
             const prioMeta = PRIORITY_META[d.priority || 'media'];
             const eventsList = d.events || [];
             const isHistoryOpen = Boolean(expandedHistory[d.id]);
+            const intBadge = formatInterestBadge(d, currencySymbol);
+            const hasInterestData =
+              (d.interestMode && d.interestMode !== 'none') ||
+              item.totalInterestCharged > 0 ||
+              item.totalInterestPaid > 0;
 
             let dueChip: React.ReactNode = null;
             if (item.isSettled) {
               dueChip = (
                 <span className="debt-status-chip settled">
-                  <CheckCircle2 size={12} /> Saldada 100%
+                  <CheckCircle2 size={12} /> Saldada
                 </span>
               );
             } else if (item.dueStatus === 'overdue') {
@@ -714,13 +993,25 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
               <div key={d.id} className="neon-card debt-card">
                 <div className="debt-card-top">
                   <div>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '6px',
+                        flexWrap: 'wrap',
+                        marginBottom: '6px',
+                      }}
+                    >
                       <span className={`debt-kind-tag ${isPayable ? 'payable' : 'receivable'}`}>
                         {isPayable ? 'POR PAGAR' : 'POR COBRAR'}
                       </span>
                       {!item.isSettled && (
                         <span className={`debt-prio-badge ${prioMeta.badgeClass}`}>
                           {prioMeta.label}
+                        </span>
+                      )}
+                      {intBadge && (
+                        <span className="debt-interest-badge">
+                          <Percent size={11} /> {intBadge}
                         </span>
                       )}
                       {dueChip}
@@ -730,7 +1021,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     <div className="debt-counterparty-line">
                       <User size={13} />
                       <span>
-                        {isPayable ? 'Acreedor:' : 'Deudor:'} <strong>{d.counterparty}</strong>
+                        Persona / Entidad: <strong>{d.counterparty}</strong>
                       </span>
                       {d.notes && <span>· {d.notes}</span>}
                     </div>
@@ -756,15 +1047,17 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                   </div>
                 </div>
 
-                {/* 3-Column Numbers Box */}
+                {/* Numbers Box */}
                 <div className="debt-numbers-row">
                   <div>
-                    <span className="debt-num-label">Total Acordado</span>
+                    <span className="debt-num-label">
+                      {hasInterestData ? 'Total con Interés' : 'Capital Acordado'}
+                    </span>
                     <strong className="mono">{formatMoney(item.totalAgreed, currencySymbol)}</strong>
                   </div>
                   <div>
                     <span className="debt-num-label">
-                      {isPayable ? 'Ya Abonado' : 'Ya Cobrado'}
+                      {isPayable ? 'Ya Pagado' : 'Ya Cobrado'}
                     </span>
                     <strong className="mono text-emerald">
                       {formatMoney(item.totalPaidOrCollected, currencySymbol)}
@@ -786,6 +1079,45 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                   </div>
                 </div>
 
+                {/* Principal vs Interest Breakdown Strip (only when interest applies) */}
+                {hasInterestData && (
+                  <div className="debt-interest-breakdown">
+                    <span>
+                      Capital pendiente:{' '}
+                      <strong className="mono">
+                        {formatMoney(item.remainingPrincipal, currencySymbol)}
+                      </strong>
+                    </span>
+                    <span>
+                      Interés pendiente:{' '}
+                      <strong className="mono text-amber">
+                        {formatMoney(item.pendingInterest, currencySymbol)}
+                      </strong>
+                    </span>
+                    <span>
+                      {isPayable ? 'Interés pagado:' : 'Ganancia interés:'}{' '}
+                      <strong
+                        className={`mono ${isPayable ? 'text-magenta' : 'text-emerald'}`}
+                      >
+                        {isPayable ? '' : '+'}
+                        {formatMoney(item.totalInterestPaid, currencySymbol)}
+                      </strong>
+                    </span>
+                  </div>
+                )}
+
+                {/* Insufficient Monthly Quota Alert */}
+                {item.quotaInsufficientWarning && !item.isSettled && (
+                  <div className="debt-quota-warning">
+                    <AlertTriangle size={14} />
+                    <span>
+                      La cuota mensual ({formatMoney(d.monthlyTarget, currencySymbol)}) no cubre el
+                      interés estimado ({formatMoney(item.estimatedMonthlyInterest, currencySymbol)}
+                      /mes). Sube la cuota para bajar el capital.
+                    </span>
+                  </div>
+                )}
+
                 {/* Progress Bar */}
                 <div style={{ margin: '12px 0' }}>
                   <div
@@ -800,7 +1132,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     <span>Avance: {item.progressPercent}% completado</span>
                     {d.monthlyTarget > 0 && !item.isSettled && (
                       <span>
-                        Cuota sugerida:{' '}
+                        Cuota mes:{' '}
                         <strong className="mono">
                           {formatMoney(d.monthlyTarget, currencySymbol)}
                         </strong>
@@ -839,7 +1171,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                         className="btn btn-sm btn-ghost"
                         onClick={() => openEventModal(item, 'increase')}
                       >
-                        <Plus size={13} /> Ampliar / Ajustar
+                        <Plus size={13} /> Más Opciones
                       </button>
                     </>
                   )}
@@ -853,7 +1185,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                         setExpandedHistory((prev) => ({ ...prev, [d.id]: !prev[d.id] }))
                       }
                     >
-                      <History size={13} /> Historial ({eventsList.length}){' '}
+                      <History size={13} /> Movimientos ({eventsList.length}){' '}
                       {isHistoryOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                     </button>
                   )}
@@ -870,12 +1202,14 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                               ? 'ABONO'
                               : 'COBRO'
                             : ev.kind === 'increase'
-                              ? 'AMPLIACIÓN'
-                              : 'DESCUENTO';
+                              ? 'CAPITAL +'
+                              : ev.kind === 'interest_charge'
+                                ? 'INTERÉS +'
+                                : 'DESCUENTO';
                         const tone =
                           ev.kind === 'payment'
                             ? 'emerald'
-                            : ev.kind === 'increase'
+                            : ev.kind === 'increase' || ev.kind === 'interest_charge'
                               ? 'rose'
                               : 'cyan';
                         return (
@@ -893,6 +1227,15 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                                   {formatShortDate(ev.date)}
                                 </span>
+                                {ev.kind === 'payment' &&
+                                  ev.interestPortion !== undefined &&
+                                  ev.interestPortion > 0 && (
+                                    <span
+                                      style={{ fontSize: '0.72rem', color: 'var(--neon-amber)' }}
+                                    >
+                                      (Interés: {formatMoney(ev.interestPortion, currencySymbol)})
+                                    </span>
+                                  )}
                                 {ev.syncedToLedger && ev.paymentMethod && (
                                   <span className="inv-ev-ledger-chip">
                                     Libro Diario · {getPaymentMethodLabel(ev.paymentMethod)}
@@ -937,10 +1280,10 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
         </div>
       )}
 
-      {/* 5. Protected Modal: Record Payment / Collection / Adjustment */}
+      {/* 5. Protected Modal: Record Payment / Collection / Interest / Discount */}
       {eventModalItem && (
         <div className="modal-backdrop">
-          <div className="modal-panel" style={{ maxWidth: '500px' }}>
+          <div className="modal-panel" style={{ maxWidth: '520px' }}>
             <div className="modal-header">
               <h3>{eventModalItem.debt.name}</h3>
               <button
@@ -952,7 +1295,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
               </button>
             </div>
 
-            <div className="inv-modal-kind-tabs" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <div className="inv-modal-kind-tabs" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
               <button
                 type="button"
                 className={`inv-modal-kind-btn ${eventKind === 'payment' ? 'active' : ''}`}
@@ -961,7 +1304,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                   setEventAmountStr(String(eventModalItem.remainingBalance));
                 }}
               >
-                {eventModalItem.debt.kind === 'payable' ? 'Abonar Pago' : 'Registrar Cobro'}
+                {eventModalItem.debt.kind === 'payable' ? 'Abonar' : 'Cobrar'}
               </button>
               <button
                 type="button"
@@ -971,7 +1314,21 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                   setEventAmountStr('');
                 }}
               >
-                Sumar al Total
+                + Capital
+              </button>
+              <button
+                type="button"
+                className={`inv-modal-kind-btn ${eventKind === 'interest_charge' ? 'active' : ''}`}
+                onClick={() => {
+                  setEventKind('interest_charge');
+                  setEventAmountStr(
+                    eventModalItem.estimatedMonthlyInterest > 0
+                      ? String(eventModalItem.estimatedMonthlyInterest)
+                      : ''
+                  );
+                }}
+              >
+                + Interés
               </button>
               <button
                 type="button"
@@ -981,7 +1338,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                   setEventAmountStr('');
                 }}
               >
-                Descuento / Perdón
+                Descuento
               </button>
             </div>
 
@@ -992,12 +1349,14 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
               <div className="inv-modal-explainer">
                 {eventKind === 'payment' &&
                   (eventModalItem.debt.kind === 'payable'
-                    ? `Saldo pendiente actual: ${formatMoney(eventModalItem.remainingBalance, currencySymbol)}. Registra cuánto estás abonando hoy.`
-                    : `Saldo por cobrar actual: ${formatMoney(eventModalItem.remainingBalance, currencySymbol)}. Registra cuánto te pagaron hoy.`)}
+                    ? `Saldo pendiente: ${formatMoney(eventModalItem.remainingBalance, currencySymbol)}. Registra cuánto estás abonando.`
+                    : `Saldo por cobrar: ${formatMoney(eventModalItem.remainingBalance, currencySymbol)}. Registra cuánto cobraste.`)}
                 {eventKind === 'increase' &&
-                  'Aumenta el monto total de esta cuenta si pediste o entregaste una cantidad adicional o hubo un recargo.'}
+                  'Suma capital adicional si pediste o prestaste más dinero en esta misma cuenta.'}
+                {eventKind === 'interest_charge' &&
+                  'Suma un cargo por intereses o mora al saldo pendiente sin tocar tu efectivo hoy.'}
                 {eventKind === 'forgiven' &&
-                  'Reduce el saldo pendiente por un descuento acordado o perdón parcial sin mover tu efectivo.'}
+                  'Aplica un descuento o rebaja acordada sobre el saldo pendiente.'}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -1012,7 +1371,16 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     className="neon-input mono-input"
                     placeholder="0.00"
                     value={eventAmountStr}
-                    onChange={(e) => setEventAmountStr(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEventAmountStr(val);
+                      if (!customInterestSplit && eventModalItem.pendingInterest > 0) {
+                        const num = Math.max(0, parseFloat(val) || 0);
+                        setEventInterestPortionStr(
+                          String(round2(Math.min(num, eventModalItem.pendingInterest)))
+                        );
+                      }
+                    }}
                   />
                 </div>
 
@@ -1028,6 +1396,73 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 </div>
               </div>
 
+              {/* Interest vs Principal Split Preview when paying an interest-bearing debt */}
+              {eventKind === 'payment' && eventModalItem.pendingInterest > 0 && (
+                <div className="debt-interest-config-box" style={{ marginTop: 0 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      Desglose de este {eventModalItem.debt.kind === 'payable' ? 'pago' : 'cobro'}:
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                      onClick={() => setCustomInterestSplit((v) => !v)}
+                    >
+                      {customInterestSplit ? 'Automático' : 'Editar parte de interés'}
+                    </button>
+                  </div>
+
+                  {customInterestSplit && (
+                    <div style={{ marginTop: '8px' }}>
+                      <label className="field-label">
+                        Parte aplicada a interés ({currencySymbol})
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="neon-input mono-input"
+                        value={eventInterestPortionStr}
+                        onChange={(e) => setEventInterestPortionStr(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  {paymentSplitPreview && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '0.8rem',
+                        marginTop: '8px',
+                      }}
+                    >
+                      <span>
+                        Cubre interés:{' '}
+                        <strong className="mono text-amber">
+                          {formatMoney(paymentSplitPreview.intPart, currencySymbol)}
+                        </strong>
+                      </span>
+                      <span>
+                        Reduce capital:{' '}
+                        <strong className="mono text-emerald">
+                          {formatMoney(paymentSplitPreview.capPart, currencySymbol)}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {eventKind === 'payment' && (
                 <div className="inv-ledger-credit-box">
                   <div
@@ -1041,8 +1476,8 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     </div>
                     <span>
                       {eventModalItem.debt.kind === 'payable'
-                        ? `Descontar automáticamente este pago de mi Libro Diario (${currencyCode})`
-                        : `Sumar automáticamente este cobro a mi Libro Diario (${currencyCode})`}
+                        ? 'Descontar este pago de mi Libro Diario'
+                        : 'Sumar este cobro a mi Libro Diario'}
                     </span>
                   </div>
 
@@ -1084,7 +1519,14 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                  marginTop: '4px',
+                }}
+              >
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -1104,7 +1546,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
       {/* 6. Protected Modal: Edit Debt */}
       {editingDebt && (
         <div className="modal-backdrop">
-          <div className="modal-panel" style={{ maxWidth: '500px' }}>
+          <div className="modal-panel" style={{ maxWidth: '540px' }}>
             <div className="modal-header">
               <h3>Editar Cuenta</h3>
               <button type="button" className="icon-btn" onClick={() => setEditingDebt(null)}>
@@ -1129,9 +1571,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label className="field-label">
-                    {editingDebt.kind === 'payable' ? 'Acreedor' : 'Deudor'}
-                  </label>
+                  <label className="field-label">Persona o entidad</label>
                   <input
                     type="text"
                     required
@@ -1148,9 +1588,9 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     value={editPriority}
                     onChange={(e) => setEditPriority(e.target.value as DebtPriority)}
                   >
-                    <option value="baja">Prioridad Baja</option>
-                    <option value="media">Normal / Media</option>
-                    <option value="alta">Prioridad Alta</option>
+                    <option value="baja">Baja</option>
+                    <option value="media">Normal</option>
+                    <option value="alta">Alta</option>
                     <option value="urgente">Urgente</option>
                   </select>
                 </div>
@@ -1158,7 +1598,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
-                  <label className="field-label">Monto base inicial ({currencySymbol})</label>
+                  <label className="field-label">Capital inicial ({currencySymbol})</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1181,6 +1621,66 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                     onChange={(e) => setEditMonthlyStr(e.target.value)}
                   />
                 </div>
+              </div>
+
+              {/* Edit Interest Config */}
+              <div className="debt-interest-config-box" style={{ marginTop: 0 }}>
+                <label className="field-label">Condición de intereses</label>
+                <select
+                  className="neon-select"
+                  value={editInterestMode}
+                  onChange={(e) => setEditInterestMode(e.target.value as DebtInterestMode)}
+                >
+                  <option value="none">Sin interés</option>
+                  <option value="fixed_total">Interés fijo sobre el total</option>
+                  <option value="simple_monthly">Interés mensual simple (% al mes)</option>
+                  <option value="compound_monthly">Interés mensual compuesto (% al mes)</option>
+                </select>
+
+                {editInterestMode !== 'none' && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns:
+                        editInterestMode === 'fixed_total' ? 'auto 1fr' : '1fr',
+                      gap: '10px',
+                      alignItems: 'center',
+                      marginTop: '10px',
+                    }}
+                  >
+                    {editInterestMode === 'fixed_total' && (
+                      <div className="mini-fee-toggle">
+                        <button
+                          type="button"
+                          className={editFixedInputType === 'percent' ? 'active' : ''}
+                          onClick={() => setEditFixedInputType('percent')}
+                        >
+                          %
+                        </button>
+                        <button
+                          type="button"
+                          className={editFixedInputType === 'amount' ? 'active' : ''}
+                          onClick={() => setEditFixedInputType('amount')}
+                        >
+                          {currencySymbol}
+                        </button>
+                      </div>
+                    )}
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="neon-input mono-input"
+                      placeholder={
+                        editInterestMode === 'fixed_total' && editFixedInputType === 'amount'
+                          ? `Monto fijo (${currencySymbol})`
+                          : 'Porcentaje (%)'
+                      }
+                      value={editInterestValStr}
+                      onChange={(e) => setEditInterestValStr(e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -1217,7 +1717,14 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                 <span>Cuenta activa</span>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                  marginTop: '6px',
+                }}
+              >
                 <button
                   type="button"
                   className="btn btn-ghost"

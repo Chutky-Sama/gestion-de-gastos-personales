@@ -352,18 +352,16 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             <h3
               style={{
                 margin: '0 0 4px',
-                fontSize: '1.15rem',
+                fontSize: '1.05rem',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
               }}
             >
-              <PieChart size={20} className="text-cyan" /> Centro Visual de Informes y Gráficos (
-              {code})
+              <PieChart size={18} className="text-cyan" /> Periodo y Canal de Análisis
             </h3>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Analiza tus gastos del hogar, sobres, evolución diaria y proporción Efectivo vs.
-              Transferencia mediante distintos tipos de gráficos interactivos.
+            <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
+              Filtra los gráficos por mes o desde el primer día.
             </p>
           </div>
 

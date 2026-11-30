@@ -118,7 +118,7 @@ export const AdjustBalanceModal: React.FC<AdjustBalanceModalProps> = ({
       <div className="modal-panel">
         <div className="modal-header">
           <h3>
-            Modificar Saldo ({currencyCode}) · {monthLabel}
+            Cuadrar Saldo · {monthLabel}
           </h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
             <X size={18} />
@@ -126,8 +126,8 @@ export const AdjustBalanceModal: React.FC<AdjustBalanceModalProps> = ({
         </div>
 
         <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-          Elige si deseas ajustar tu dinero en <strong>Efectivo</strong> o en{' '}
-          <strong>Transferencia</strong>. Quedará registrado en tu libreta en paralelo.
+          Elige si deseas cuadrar tu saldo en <strong>Efectivo</strong> o en{' '}
+          <strong>Transferencia</strong>.
         </p>
 
         {/* Channel Selector */}

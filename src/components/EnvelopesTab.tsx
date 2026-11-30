@@ -376,13 +376,11 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
             }}
           >
             <div>
-              <h3 style={{ margin: '0 0 4px', fontSize: '1.12rem' }}>
-                División en Sobres ({currencyCode}) · {formatMonthLabel(month.monthKey)}{' '}
-                <span className="asian-chip">袋分け家計簿</span>
+              <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem' }}>
+                Plan de {formatMonthLabel(month.monthKey)}
               </h3>
-              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                Define cuánto te entra en <strong>Efectivo</strong> y cuánto por{' '}
-                <strong>Transferencia</strong>, y reparte tu presupuesto mensual.
+              <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
+                Reparte tus entradas del mes en apartados claros y controla cuánto te queda libre.
               </p>
             </div>
 
@@ -561,7 +559,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               <div
                 className="stacked-seg"
                 style={{ width: `${pctPocket}%`, background: 'var(--neon-emerald)' }}
-                title={`Dinero de Bolsillo: ${formatMoney(livePocket, currencySymbol)}`}
+                title={`Dinero Libre: ${formatMoney(livePocket, currencySymbol)}`}
               />
             )}
           </div>
@@ -589,7 +587,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
             </span>
             <span className="legend-item">
               <span className="legend-dot" style={{ background: 'var(--neon-emerald)' }} />
-              Dinero de Bolsillo:{' '}
+              Dinero Libre:{' '}
               <strong className="mono text-emerald">
                 {formatMoney(livePocket, currencySymbol)}
               </strong>
@@ -1117,8 +1115,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                       : 'text-cyan'
                   }`}
                 >
-                  <Coins size={18} /> 5. Dinero de Bolsillo (Si llega a quedar){' '}
-                  <span className="asian-chip">お小遣い · 용돈</span>
+                  <Coins size={18} /> 5. Dinero Libre
                 </h4>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
                   Remanente libre tras cubrir Hogar, Deudas, Manutenciones e Inversiones.

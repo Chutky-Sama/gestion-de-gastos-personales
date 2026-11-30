@@ -1,17 +1,64 @@
 import {
   AppDatabase,
   DebtDefinition,
+  DebtInterestMode,
   DebtPriority,
   InvestmentCategory,
   InvestmentDefinition,
   InvestmentLiquidity,
+  InvestmentProductItem,
   InvestmentRiskLevel,
   KakeiboPillar,
   LedgerEntry,
   LedgerEntryWithBalance,
+  ManualCurrencyRate,
   MonthRecord,
   PaymentMethod,
 } from './types';
+
+/**
+ * Convierte un monto entre dos monedas usando la pizarra local de tasas en base CUP.
+ * Si falta una tasa, retorna el monto sin escalar (1:1) con bandera rateAvailable=false.
+ */
+export function convertCurrencyAmount(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: string,
+  ratesMap: Record<string, ManualCurrencyRate> = {},
+  method: PaymentMethod = 'efectivo'
+): { converted: number; effectiveRate: number; rateAvailable: boolean } {
+  const cleanAmt = Number.isFinite(amount) ? amount : 0;
+  const from = (fromCurrency || 'CUP').toUpperCase();
+  const to = (toCurrency || 'CUP').toUpperCase();
+  if (from === to) {
+    return { converted: round2(cleanAmt), effectiveRate: 1, rateAvailable: true };
+  }
+
+  const getCupPerUnit = (code: string): number => {
+    if (code === 'CUP') return 1;
+    const r = ratesMap[code];
+    if (!r) return 0;
+    if (r.useSeparateChannels) {
+      return method === 'transferencia'
+        ? Number(r.rateTransferencia) || Number(r.rateEfectivo) || 0
+        : Number(r.rateEfectivo) || 0;
+    }
+    return Number(r.rateEfectivo) || 0;
+  };
+
+  const fromCup = getCupPerUnit(from);
+  const toCup = getCupPerUnit(to);
+  if (fromCup <= 0 || toCup <= 0) {
+    return { converted: round2(cleanAmt), effectiveRate: 1, rateAvailable: false };
+  }
+
+  const effectiveRate = fromCup / toCup;
+  return {
+    converted: round2(cleanAmt * effectiveRate),
+    effectiveRate: Math.round(effectiveRate * 1000000) / 1000000,
+    rateAvailable: true,
+  };
+}
 
 export interface EnvelopeStatus {
   id: string;
@@ -184,8 +231,42 @@ export function inferDefaultLiquidityByCategory(
   }
 }
 
+export interface ProductSaleProjection {
+  currencyCode: string;
+  unitSalePrice: number;
+  unitCostInSaleCurrency: number;
+  unitProfitInSaleCurrency: number;
+  marginPercent: number;
+  projectedTotalProfitInSaleCurrency: number;
+  breakEvenUnits: number;
+  rateAvailable: boolean;
+}
+
+export interface ProductComputedMetrics {
+  product: InvestmentProductItem;
+  batchCostInPurchaseCurrency: number;
+  effectiveUnitCostInPurchaseCurrency: number; // Costo unitario real incluyendo transporte/envío
+  batchCostInPortfolioCurrency: number;
+  effectiveUnitCostInPortfolioCurrency: number;
+  unitsBought: number;
+  unitsSold: number;
+  unitsShrinkage: number;
+  unitsRemaining: number;
+  stockSoldPercent: number;
+  collectedByCurrency: Record<string, number>;
+  revenueInPortfolioCurrency: number;
+  realizedProfitInPortfolioCurrency: number;
+  recoveredCapitalInPortfolioCurrency: number;
+  shrinkageLossInPortfolioCurrency: number;
+  remainingStockValueInPortfolioCurrency: number;
+  projections: ProductSaleProjection[];
+}
+
 export interface InvestmentPerformanceMetrics {
   investment: InvestmentDefinition;
+  isMerchandise: boolean;
+  productsMetrics: ProductComputedMetrics[];
+  collectedByCurrency: Record<string, number>;
   riskLevel: InvestmentRiskLevel;
   liquidity: InvestmentLiquidity;
   totalInvested: number;
@@ -229,34 +310,203 @@ export interface PortfolioAnalyticsSummary {
 
 export function computePortfolioAnalytics(
   monthsMap: Record<string, MonthRecord>,
-  investments: InvestmentDefinition[]
+  investments: InvestmentDefinition[],
+  portfolioCurrency = 'CUP',
+  ratesMap: Record<string, ManualCurrencyRate> = {}
 ): PortfolioAnalyticsSummary {
   const allTimeTotals = computeAllTimeInvestmentTotals(monthsMap, investments);
 
   const items: InvestmentPerformanceMetrics[] = investments.map((inv) => {
     const riskLevel = inv.riskLevel || inferDefaultRiskByCategory(inv.category);
     const liquidity = inv.liquidity || inferDefaultLiquidityByCategory(inv.category);
-    const totalInvested = round2(allTimeTotals[inv.id] || 0);
+    const isMerchandise =
+      inv.investmentMode === 'merchandise' || (inv.products !== undefined && inv.products.length > 0);
+    const rawProducts = inv.products || [];
+
+    const invCollectedByCurrency: Record<string, number> = {};
+
+    // Build per-product unit economics & live stock
+    const productsMetrics: ProductComputedMetrics[] = rawProducts.map((prod) => {
+      const qtyBought = Math.max(0, Number(prod.quantityBought) || 0);
+      const unitPurchase = Math.max(0, Number(prod.unitPurchaseCost) || 0);
+      const extraCost = Math.max(0, Number(prod.extraCost) || 0);
+      const batchCostInPurchaseCurrency = round2(qtyBought * unitPurchase + extraCost);
+      const effectiveUnitCostInPurchaseCurrency =
+        qtyBought > 0 ? round2(batchCostInPurchaseCurrency / qtyBought) : 0;
+
+      const convToPortfolio = convertCurrencyAmount(
+        batchCostInPurchaseCurrency,
+        prod.purchaseCurrency || portfolioCurrency,
+        portfolioCurrency,
+        ratesMap
+      );
+      const batchCostInPortfolioCurrency = convToPortfolio.converted;
+      const effectiveUnitCostInPortfolioCurrency =
+        qtyBought > 0 ? round2(batchCostInPortfolioCurrency / qtyBought) : 0;
+
+      let unitsSold = 0;
+      let unitsShrinkage = 0;
+      let revenueInPortfolioCurrency = 0;
+      const prodCollectedByCurrency: Record<string, number> = {};
+
+      for (const ev of inv.events || []) {
+        if (ev.productId !== prod.id) continue;
+        const units = Math.max(0, Number(ev.unitsCount) || 0);
+        const evAmtPortfolio = round2(Math.max(0, Number(ev.amount) || 0));
+        if (ev.kind === 'product_sale') {
+          unitsSold = round2(unitsSold + units);
+          revenueInPortfolioCurrency = round2(revenueInPortfolioCurrency + evAmtPortfolio);
+          const sCurr = (ev.saleCurrency || portfolioCurrency).toUpperCase();
+          const rawSaleAmt =
+            ev.amountInSaleCurrency !== undefined && Number.isFinite(Number(ev.amountInSaleCurrency))
+              ? round2(Math.max(0, Number(ev.amountInSaleCurrency)))
+              : evAmtPortfolio;
+          prodCollectedByCurrency[sCurr] = round2(
+            (prodCollectedByCurrency[sCurr] || 0) + rawSaleAmt
+          );
+          invCollectedByCurrency[sCurr] = round2(
+            (invCollectedByCurrency[sCurr] || 0) + rawSaleAmt
+          );
+        } else if (ev.kind === 'product_shrinkage') {
+          unitsShrinkage = round2(unitsShrinkage + units);
+        }
+      }
+
+      const unitsRemaining = round2(Math.max(0, qtyBought - unitsSold - unitsShrinkage));
+      const stockSoldPercent =
+        qtyBought > 0
+          ? Math.min(100, Math.round(((unitsSold + unitsShrinkage) / qtyBought) * 100))
+          : 0;
+
+      const costOfUnitsSoldPortfolio = round2(unitsSold * effectiveUnitCostInPortfolioCurrency);
+      const recoveredCapitalInPortfolioCurrency = round2(
+        Math.min(revenueInPortfolioCurrency, costOfUnitsSoldPortfolio)
+      );
+      const realizedProfitInPortfolioCurrency = round2(
+        revenueInPortfolioCurrency - costOfUnitsSoldPortfolio
+      );
+      const shrinkageLossInPortfolioCurrency = round2(
+        unitsShrinkage * effectiveUnitCostInPortfolioCurrency
+      );
+      const remainingStockValueInPortfolioCurrency = round2(
+        unitsRemaining * effectiveUnitCostInPortfolioCurrency
+      );
+
+      const projections: ProductSaleProjection[] = Object.entries(
+        prod.salePricesByCurrency || {}
+      )
+        .filter(([, p]) => Number(p) > 0)
+        .map(([curr, priceRaw]) => {
+          const unitSalePrice = round2(Number(priceRaw) || 0);
+          const costConv = convertCurrencyAmount(
+            effectiveUnitCostInPurchaseCurrency,
+            prod.purchaseCurrency || portfolioCurrency,
+            curr,
+            ratesMap
+          );
+          const unitCostInSaleCurrency = costConv.converted;
+          const unitProfitInSaleCurrency = round2(unitSalePrice - unitCostInSaleCurrency);
+          const marginPercent =
+            unitCostInSaleCurrency > 0
+              ? round2((unitProfitInSaleCurrency / unitCostInSaleCurrency) * 100)
+              : 0;
+          const projectedTotalProfitInSaleCurrency = round2(
+            unitProfitInSaleCurrency * qtyBought
+          );
+          const totalCostInSaleCurrency = unitCostInSaleCurrency * qtyBought;
+          const breakEvenUnits =
+            unitSalePrice > 0 && qtyBought > 0
+              ? Math.min(qtyBought, Math.max(1, Math.ceil(totalCostInSaleCurrency / unitSalePrice - 1e-9)))
+              : qtyBought;
+
+          return {
+            currencyCode: curr.toUpperCase(),
+            unitSalePrice,
+            unitCostInSaleCurrency,
+            unitProfitInSaleCurrency,
+            marginPercent,
+            projectedTotalProfitInSaleCurrency,
+            breakEvenUnits,
+            rateAvailable: costConv.rateAvailable,
+          };
+        });
+
+      return {
+        product: prod,
+        batchCostInPurchaseCurrency,
+        effectiveUnitCostInPurchaseCurrency,
+        batchCostInPortfolioCurrency,
+        effectiveUnitCostInPortfolioCurrency,
+        unitsBought: qtyBought,
+        unitsSold,
+        unitsShrinkage,
+        unitsRemaining,
+        stockSoldPercent,
+        collectedByCurrency: prodCollectedByCurrency,
+        revenueInPortfolioCurrency,
+        realizedProfitInPortfolioCurrency,
+        recoveredCapitalInPortfolioCurrency,
+        shrinkageLossInPortfolioCurrency,
+        remainingStockValueInPortfolioCurrency,
+        projections,
+      };
+    });
+
+    const ledgerInvested = round2(allTimeTotals[inv.id] || 0);
+    const productsBatchInvested = round2(
+      productsMetrics.reduce((acc, pm) => acc + pm.batchCostInPortfolioCurrency, 0)
+    );
+
+    const totalInvested =
+      isMerchandise && productsMetrics.length > 0
+        ? round2(Math.max(ledgerInvested, productsBatchInvested))
+        : ledgerInvested;
 
     let realizedProfit = 0;
     let withdrawnPrincipal = 0;
     let recordedLosses = 0;
 
+    if (isMerchandise && productsMetrics.length > 0) {
+      for (const pm of productsMetrics) {
+        if (pm.realizedProfitInPortfolioCurrency >= 0) {
+          realizedProfit = round2(realizedProfit + pm.realizedProfitInPortfolioCurrency);
+        } else {
+          recordedLosses = round2(
+            recordedLosses + Math.abs(pm.realizedProfitInPortfolioCurrency)
+          );
+        }
+        withdrawnPrincipal = round2(
+          withdrawnPrincipal + pm.recoveredCapitalInPortfolioCurrency
+        );
+        recordedLosses = round2(recordedLosses + pm.shrinkageLossInPortfolioCurrency);
+      }
+    }
+
     for (const ev of inv.events || []) {
       const amt = round2(Math.max(0, Number(ev.amount) || 0));
       if (ev.kind === 'return_payout') {
         realizedProfit = round2(realizedProfit + amt);
+        const sCurr = (ev.saleCurrency || portfolioCurrency).toUpperCase();
+        invCollectedByCurrency[sCurr] = round2((invCollectedByCurrency[sCurr] || 0) + amt);
       } else if (ev.kind === 'capital_withdraw') {
         withdrawnPrincipal = round2(withdrawnPrincipal + amt);
+        const sCurr = (ev.saleCurrency || portfolioCurrency).toUpperCase();
+        invCollectedByCurrency[sCurr] = round2((invCollectedByCurrency[sCurr] || 0) + amt);
       } else if (ev.kind === 'loss_writeoff') {
         recordedLosses = round2(recordedLosses + amt);
       }
     }
 
     const totalReturnedToHand = round2(realizedProfit + withdrawnPrincipal);
-    const autoBookValue = round2(
-      Math.max(0, totalInvested - withdrawnPrincipal - recordedLosses)
-    );
+    const autoBookValue =
+      isMerchandise && productsMetrics.length > 0
+        ? round2(
+            productsMetrics.reduce(
+              (acc, pm) => acc + pm.remainingStockValueInPortfolioCurrency,
+              0
+            )
+          )
+        : round2(Math.max(0, totalInvested - withdrawnPrincipal - recordedLosses));
     const hasManualValuation =
       inv.currentEstimatedValue !== undefined &&
       inv.currentEstimatedValue !== null &&
@@ -299,6 +549,9 @@ export function computePortfolioAnalytics(
 
     return {
       investment: inv,
+      isMerchandise,
+      productsMetrics,
+      collectedByCurrency: invCollectedByCurrency,
       riskLevel,
       liquidity,
       totalInvested,
@@ -778,7 +1031,7 @@ export function computeMonthSummary(
   const pocketMoneySpent = round2(spentByDivision.bolsillo || 0);
   const bolsilloEnv = buildEnvelopeStatus(
     'bolsillo',
-    'Dinero de Bolsillo',
+    'Dinero Libre',
     '小遣',
     pocketMoneyPlanned,
     pocketMoneySpent,
@@ -871,11 +1124,20 @@ export type DebtDueStatus = 'settled' | 'overdue' | 'due_soon' | 'on_track' | 'n
 
 export interface DebtComputedMetrics {
   debt: DebtDefinition;
-  totalAgreed: number;       // principalAmount + sum(increase)
+  interestMode: DebtInterestMode;
+  principalAgreed: number;
+  totalInterestCharged: number;
+  totalAgreed: number;
   totalPaidOrCollected: number;
+  totalPrincipalPaid: number;
+  totalInterestPaid: number;
+  pendingInterest: number;
+  remainingPrincipal: number;
   totalForgiven: number;
   paidThisMonth: number;
   remainingBalance: number;
+  estimatedMonthlyInterest: number;
+  quotaInsufficientWarning: boolean;
   progressPercent: number;
   isSettled: boolean;
   dueStatus: DebtDueStatus;
@@ -885,21 +1147,23 @@ export interface DebtComputedMetrics {
 export interface DebtPortfolioSummary {
   items: DebtComputedMetrics[];
   byId: Record<string, DebtComputedMetrics>;
-  // Lo que yo debo (payable)
   totalPayableRemaining: number;
   totalPayablePaid: number;
+  totalPayableInterestPaid: number;
+  totalPayablePendingInterest: number;
   totalPayableMonthlyTarget: number;
   payablePaidThisMonth: number;
   activePayableCount: number;
-  // Lo que me deben (receivable)
   totalReceivableRemaining: number;
   totalReceivableCollected: number;
+  totalReceivableInterestEarned: number;
+  totalReceivablePendingInterest: number;
   activeReceivableCount: number;
-  // Balance neto (Me deben - Debo) y alertas
   netDebtPosition: number;
   settledCount: number;
   overdueCount: number;
   dueSoonCount: number;
+  insufficientQuotaCount: number;
 }
 
 export function computeDebtAnalytics(
@@ -946,36 +1210,107 @@ export function computeDebtAnalytics(
 
   const items: DebtComputedMetrics[] = debts
     .map((debt) => {
+      const interestMode: DebtInterestMode = debt.interestMode || 'none';
+      const ratePct = Math.max(0, Number(debt.interestRatePercent) || 0);
+      const basePrincipal = round2(Math.max(0, Number(debt.principalAmount) || 0));
+
+      let initialFixedInterest = 0;
+      if (interestMode === 'fixed_total') {
+        if (debt.fixedInterestAmount !== undefined && Number(debt.fixedInterestAmount) > 0) {
+          initialFixedInterest = round2(Number(debt.fixedInterestAmount));
+        } else if (ratePct > 0) {
+          initialFixedInterest = round2((basePrincipal * ratePct) / 100);
+        }
+      }
+
       let increased = 0;
+      let interestChargedEvents = 0;
+      let totalInterestPaid = 0;
+      let totalPrincipalPaid = 0;
       let evPaid = 0;
       let evPaidThisMonth = 0;
       let forgiven = 0;
 
-      for (const ev of debt.events || []) {
+      let runningPrincipal = basePrincipal;
+      let runningInterest = initialFixedInterest;
+
+      const sortedEvents = [...(debt.events || [])].sort((a, b) => {
+        const dc = a.date.localeCompare(b.date);
+        return dc !== 0 ? dc : a.createdAt.localeCompare(b.createdAt);
+      });
+
+      for (const ev of sortedEvents) {
         const amt = round2(Math.max(0, Number(ev.amount) || 0));
         if (ev.kind === 'increase') {
           increased = round2(increased + amt);
+          runningPrincipal = round2(runningPrincipal + amt);
+        } else if (ev.kind === 'interest_charge') {
+          interestChargedEvents = round2(interestChargedEvents + amt);
+          runningInterest = round2(runningInterest + amt);
         } else if (ev.kind === 'forgiven') {
           forgiven = round2(forgiven + amt);
+          const forgiveInt = round2(Math.min(amt, runningInterest));
+          runningInterest = round2(Math.max(0, runningInterest - forgiveInt));
+          const forgivePrin = round2(amt - forgiveInt);
+          runningPrincipal = round2(Math.max(0, runningPrincipal - forgivePrin));
         } else if (ev.kind === 'payment') {
           evPaid = round2(evPaid + amt);
           if (activeMonthKey && ev.date.startsWith(activeMonthKey)) {
             evPaidThisMonth = round2(evPaidThisMonth + amt);
           }
+          const intCovered =
+            ev.interestPortion !== undefined && Number.isFinite(Number(ev.interestPortion))
+              ? round2(Math.min(amt, Math.max(0, Number(ev.interestPortion))))
+              : round2(Math.min(amt, runningInterest));
+          runningInterest = round2(Math.max(0, runningInterest - intCovered));
+          const prinCovered = round2(amt - intCovered);
+          runningPrincipal = round2(Math.max(0, runningPrincipal - prinCovered));
+          totalInterestPaid = round2(totalInterestPaid + intCovered);
+          totalPrincipalPaid = round2(totalPrincipalPaid + prinCovered);
         }
       }
 
-      const totalAgreed = round2(Math.max(0, (Number(debt.principalAmount) || 0) + increased));
-      const totalPaidOrCollected = round2(evPaid + (manualPaidAllTime[debt.id] || 0));
+      const manualAmt = round2(manualPaidAllTime[debt.id] || 0);
+      if (manualAmt > 0) {
+        const intCovered = round2(Math.min(manualAmt, runningInterest));
+        runningInterest = round2(Math.max(0, runningInterest - intCovered));
+        const prinCovered = round2(manualAmt - intCovered);
+        runningPrincipal = round2(Math.max(0, runningPrincipal - prinCovered));
+        totalInterestPaid = round2(totalInterestPaid + intCovered);
+        totalPrincipalPaid = round2(totalPrincipalPaid + prinCovered);
+      }
+
+      const principalAgreed = round2(basePrincipal + increased);
+      const totalInterestCharged = round2(initialFixedInterest + interestChargedEvents);
+      const totalAgreed = round2(principalAgreed + totalInterestCharged);
+      const totalPaidOrCollected = round2(evPaid + manualAmt);
       const paidThisMonth = round2(evPaidThisMonth + (manualPaidActiveMonth[debt.id] || 0));
-      const remainingBalance = round2(
-        Math.max(0, totalAgreed - totalPaidOrCollected - forgiven)
-      );
+
+      const pendingInterest = round2(Math.max(0, runningInterest));
+      const remainingPrincipal = round2(Math.max(0, runningPrincipal));
+      const remainingBalance = round2(remainingPrincipal + pendingInterest);
+
       const isSettled = totalAgreed > 0 && remainingBalance <= 0.009;
       const progressPercent =
         totalAgreed > 0
           ? Math.min(100, Math.round(((totalPaidOrCollected + forgiven) / totalAgreed) * 100))
           : 0;
+
+      let estimatedMonthlyInterest = 0;
+      if (!isSettled && ratePct > 0) {
+        if (interestMode === 'simple_monthly') {
+          estimatedMonthlyInterest = round2((remainingPrincipal * ratePct) / 100);
+        } else if (interestMode === 'compound_monthly') {
+          estimatedMonthlyInterest = round2((remainingBalance * ratePct) / 100);
+        }
+      }
+
+      const quotaInsufficientWarning = Boolean(
+        !isSettled &&
+          estimatedMonthlyInterest > 0 &&
+          (debt.monthlyTarget || 0) > 0 &&
+          (debt.monthlyTarget || 0) <= estimatedMonthlyInterest + 0.009
+      );
 
       let daysUntilDue: number | null = null;
       let dueStatus: DebtDueStatus = 'no_date';
@@ -998,11 +1333,20 @@ export function computeDebtAnalytics(
 
       return {
         debt,
+        interestMode,
+        principalAgreed,
+        totalInterestCharged,
         totalAgreed,
         totalPaidOrCollected,
+        totalPrincipalPaid,
+        totalInterestPaid,
+        pendingInterest,
+        remainingPrincipal,
         totalForgiven: forgiven,
         paidThisMonth,
         remainingBalance,
+        estimatedMonthlyInterest,
+        quotaInsufficientWarning,
         progressPercent,
         isSettled,
         dueStatus,
@@ -1019,17 +1363,22 @@ export function computeDebtAnalytics(
   const byId: Record<string, DebtComputedMetrics> = {};
   let totalPayableRemaining = 0;
   let totalPayablePaid = 0;
+  let totalPayableInterestPaid = 0;
+  let totalPayablePendingInterest = 0;
   let totalPayableMonthlyTarget = 0;
   let payablePaidThisMonth = 0;
   let activePayableCount = 0;
 
   let totalReceivableRemaining = 0;
   let totalReceivableCollected = 0;
+  let totalReceivableInterestEarned = 0;
+  let totalReceivablePendingInterest = 0;
   let activeReceivableCount = 0;
 
   let settledCount = 0;
   let overdueCount = 0;
   let dueSoonCount = 0;
+  let insufficientQuotaCount = 0;
 
   for (const item of items) {
     byId[item.debt.id] = item;
@@ -1038,19 +1387,30 @@ export function computeDebtAnalytics(
     } else if (item.debt.active) {
       if (item.dueStatus === 'overdue') overdueCount += 1;
       if (item.dueStatus === 'due_soon') dueSoonCount += 1;
+      if (item.quotaInsufficientWarning) insufficientQuotaCount += 1;
     }
 
     if (item.debt.kind === 'receivable') {
       totalReceivableCollected = round2(totalReceivableCollected + item.totalPaidOrCollected);
+      totalReceivableInterestEarned = round2(
+        totalReceivableInterestEarned + item.totalInterestPaid
+      );
       if (item.debt.active && !item.isSettled) {
         totalReceivableRemaining = round2(totalReceivableRemaining + item.remainingBalance);
+        totalReceivablePendingInterest = round2(
+          totalReceivablePendingInterest + item.pendingInterest
+        );
         activeReceivableCount += 1;
       }
     } else {
       totalPayablePaid = round2(totalPayablePaid + item.totalPaidOrCollected);
+      totalPayableInterestPaid = round2(totalPayableInterestPaid + item.totalInterestPaid);
       payablePaidThisMonth = round2(payablePaidThisMonth + item.paidThisMonth);
       if (item.debt.active && !item.isSettled) {
         totalPayableRemaining = round2(totalPayableRemaining + item.remainingBalance);
+        totalPayablePendingInterest = round2(
+          totalPayablePendingInterest + item.pendingInterest
+        );
         totalPayableMonthlyTarget = round2(
           totalPayableMonthlyTarget + Math.min(item.remainingBalance, item.debt.monthlyTarget || 0)
         );
@@ -1064,16 +1424,21 @@ export function computeDebtAnalytics(
     byId,
     totalPayableRemaining,
     totalPayablePaid,
+    totalPayableInterestPaid,
+    totalPayablePendingInterest,
     totalPayableMonthlyTarget,
     payablePaidThisMonth,
     activePayableCount,
     totalReceivableRemaining,
     totalReceivableCollected,
+    totalReceivableInterestEarned,
+    totalReceivablePendingInterest,
     activeReceivableCount,
     netDebtPosition: round2(totalReceivableRemaining - totalPayableRemaining),
     settledCount,
     overdueCount,
     dueSoonCount,
+    insufficientQuotaCount,
   };
 }
 

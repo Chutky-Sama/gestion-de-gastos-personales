@@ -101,7 +101,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
         : [...enabledCurrencies, selectedCode];
 
       await onSave({
-        ledgerName: ledgerName.trim() || 'Mi Libreta Kakeibo',
+        ledgerName: ledgerName.trim() || 'Control de Gastos',
         currencyCode: selectedCode,
         enabledCurrencies: finalEnabled,
         currentSalaryEfectivo: parsedEf,
@@ -123,7 +123,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
       >
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Wallet size={19} /> Salario Actual, Monedas (CUP / USD) y Vías
+            <Wallet size={19} /> Salario y Monedas
           </h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
             <X size={18} />
@@ -138,7 +138,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
               className="neon-input"
               value={ledgerName}
               onChange={(e) => setLedgerName(e.target.value)}
-              placeholder="Mi Libreta Kakeibo"
+              placeholder="Control de Gastos"
             />
           </div>
 
@@ -152,7 +152,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
             }}
           >
             <label className="field-label" style={{ marginBottom: '8px' }}>
-              Monedas habilitadas en tu barra superior (puedes llevar varias en paralelo)
+              Monedas activas en tu barra lateral
             </label>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
               {Array.from(new Set([...quickCubanCodes, ...enabledCurrencies])).map((code) => {

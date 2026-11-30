@@ -567,14 +567,14 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
           }`}
         >
           <div className="kpi-header">
-            <span className="kpi-label">Dinero Disponible ({currencyCode})</span>
+            <span className="kpi-label">Saldo Disponible</span>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               style={{ padding: '3px 8px', fontSize: '0.73rem' }}
               onClick={() => onOpenAdjustModal('efectivo')}
             >
-              Ajustar
+              Cuadrar
             </button>
           </div>
 
@@ -665,14 +665,14 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
         <div className="neon-card">
           <div className="kpi-header">
-            <span className="kpi-label">Sobres Presupuestados</span>
+            <span className="kpi-label">Presupuesto Asignado</span>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               style={{ padding: '3px 8px', fontSize: '0.72rem' }}
               onClick={() => setShowEnvelopeDetails((v) => !v)}
             >
-              {showEnvelopeDetails ? 'Ocultar sobres' : 'Ver sobres'}
+              {showEnvelopeDetails ? 'Ocultar detalle' : 'Ver detalle'}
             </button>
           </div>
           <div className="kpi-value text-violet">
@@ -705,7 +705,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
         >
           <div className="kpi-header">
             <span className="kpi-label">
-              <Coins size={14} className="text-emerald" /> Dinero de Bolsillo
+              <Coins size={14} className="text-emerald" /> Dinero Libre
             </span>
           </div>
           <div
@@ -863,7 +863,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             className="btn btn-sm btn-cyan"
             onClick={() => onOpenAdjustModal()}
           >
-            <SlidersHorizontal size={14} /> Ajustar Efectivo / Transf.
+            <SlidersHorizontal size={14} /> Cuadrar Saldo
           </button>
         </div>
 
@@ -1064,7 +1064,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
                 <div>
                   <label className="field-label">
-                    Monto ({currencySymbol} {currencyCode})
+                    Monto ({currencySymbol})
                   </label>
                   <input
                     type="number"
@@ -1080,7 +1080,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
                 {entryMode === 'expense' ? (
                   <div>
-                    <label className="field-label">Parte / Sobre</label>
+                    <label className="field-label">Apartado</label>
                     <select
                       className="neon-select"
                       value={division}
@@ -1092,13 +1092,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                         <option value="manutenciones">Manutenciones</option>
                       )}
                       <option value="inversiones">Inversiones</option>
-                      <option value="bolsillo">Dinero de Bolsillo</option>
+                      <option value="bolsillo">Dinero Libre</option>
                       {month.allocations.customEnvelopes.map((ce) => (
                         <option key={ce.id} value={ce.id}>
                           {ce.name}
                         </option>
                       ))}
-                      <option value="general">Dinero General (Directo)</option>
+                      <option value="general">Saldo Total (Directo)</option>
                     </select>
                   </div>
                 ) : (
@@ -1190,7 +1190,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                           </>
                         ) : (
                           <div className="hogar-dropdown-empty">
-                            Sin categorías específicas asignadas este mes en División en Sobres.
+                            Sin categorías asignadas este mes en Presupuesto.
                           </div>
                         )}
 
@@ -1348,17 +1348,17 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               </div>
               {entryMode === 'expense' && (division === 'hogar' || division === 'inversiones') && (
                 <div>
-                  <label className="field-label">Pilar Kakeibo</label>
+                  <label className="field-label">Tipo de Gasto</label>
                   <select
                     className="neon-select"
                     value={pillar}
                     onChange={(e) => setPillar(e.target.value as KakeiboPillar)}
                   >
-                    <option value="supervivencia">必需 · Necesidad / Supervivencia</option>
-                    <option value="opcional">娯楽 · Gusto / Opcional</option>
-                    <option value="cultura">教養 · Cultura / Salud / Mejora</option>
-                    <option value="patrimonio">資産 · Patrimonio / Deuda</option>
-                    <option value="imprevisto">特別 · Extra / Imprevisto</option>
+                    <option value="supervivencia">Necesario</option>
+                    <option value="opcional">Gusto</option>
+                    <option value="cultura">Cultura y Mejora</option>
+                    <option value="patrimonio">Patrimonio y Deuda</option>
+                    <option value="imprevisto">Imprevisto</option>
                   </select>
                 </div>
               )}
@@ -1459,13 +1459,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               value={filterDivision}
               onChange={(e) => setFilterDivision(e.target.value)}
             >
-              <option value="all">Todos los sobres ({month.entries.length})</option>
+              <option value="all">Todos los apartados ({month.entries.length})</option>
               <option value="hogar">Gastos del Hogar</option>
               <option value="deudas">Deudas</option>
               {month.hasManutenciones && <option value="manutenciones">Manutenciones</option>}
               <option value="inversiones">Inversiones</option>
-              <option value="bolsillo">Dinero de Bolsillo</option>
-              <option value="general">Dinero General / Ingresos</option>
+              <option value="bolsillo">Dinero Libre</option>
+              <option value="general">Saldo Total / Ingresos</option>
             </select>
 
             <button
@@ -2003,13 +2003,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                       <option value="deudas">Deudas</option>
                       <option value="manutenciones">Manutenciones</option>
                       <option value="inversiones">Inversiones</option>
-                      <option value="bolsillo">Dinero de Bolsillo</option>
+                      <option value="bolsillo">Dinero Libre</option>
                       {month.allocations.customEnvelopes.map((ce) => (
                         <option key={ce.id} value={ce.id}>
                           {ce.name}
                         </option>
                       ))}
-                      <option value="general">Dinero General</option>
+                      <option value="general">Saldo Total</option>
                     </select>
                   </div>
 
