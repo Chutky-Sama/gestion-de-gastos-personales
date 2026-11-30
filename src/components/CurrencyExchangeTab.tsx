@@ -602,7 +602,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
                 style={{
                   padding: '14px',
                   borderRadius: '12px',
-                  background: 'rgba(8, 12, 23, 0.82)',
+                  background: 'var(--bg-elevated)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -767,7 +767,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               style={{
                 padding: '12px',
                 borderRadius: '10px',
-                background: 'rgba(8, 12, 23, 0.78)',
+                background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
               }}
             >
@@ -820,8 +820,8 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               style={{
                 padding: '12px',
                 borderRadius: '10px',
-                background: 'rgba(0, 255, 157, 0.05)',
-                border: '1px solid rgba(0, 255, 157, 0.28)',
+                background: 'var(--neon-emerald-dim)',
+                border: '1px solid var(--border-subtle)',
               }}
             >
               <label className="field-label">Equivale a / Recibo</label>
@@ -895,7 +895,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               style={{
                 padding: '10px 12px',
                 borderRadius: '10px',
-                background: 'rgba(8, 12, 23, 0.75)',
+                background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1040,8 +1040,8 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
                 style={{
                   padding: '12px',
                   borderRadius: '10px',
-                  background: 'rgba(8, 12, 23, 0.86)',
-                  border: '1px solid rgba(255, 184, 0, 0.4)',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--neon-amber)',
                   fontSize: '0.84rem',
                 }}
               >

@@ -4,10 +4,14 @@ import {
   AlertTriangle,
   BarChart3,
   Banknote,
+  CalendarCheck,
   CheckCircle2,
+  Compass,
+  CreditCard,
   Flame,
   Layers,
   PieChart,
+  PiggyBank,
   Printer,
   ShieldAlert,
   Smartphone,
@@ -15,7 +19,12 @@ import {
 } from 'lucide-react';
 import {
   MonthComputedSummary,
+  computeBudgetRuleAnalytics,
+  computeDebtAnalytics,
+  computeFixedBillsStatus,
   computeMonthSummary,
+  computePortfolioAnalytics,
+  computeSavingsGoalsSummary,
   detectFinancialLeaks,
   formatMonthLabel,
   round2,
@@ -26,7 +35,9 @@ import {
   getAllHogarCategories,
 } from '../../shared/hogarCategories';
 import {
+  BudgetRuleConfig,
   CurrencyLedgerWorkspace,
+  ManualCurrencyRate,
   MonthRecord,
 } from '../../shared/types';
 import {
@@ -41,6 +52,8 @@ interface ReportsTabProps {
   month: MonthRecord;
   summary: MonthComputedSummary;
   customHogarCategories: HogarCategoryDef[];
+  exchangeRates?: Record<string, ManualCurrencyRate>;
+  budgetRuleConfig?: BudgetRuleConfig;
 }
 
 interface SliceItem {
@@ -52,16 +65,12 @@ interface SliceItem {
 }
 
 const SLICE_COLORS = [
-  '#00f0ff',
-  '#00ff9d',
-  '#ffb800',
-  '#ff2e88',
-  '#b94eff',
-  '#38bdf8',
-  '#fb923c',
-  '#4ade80',
-  '#f472b6',
-  '#a78bfa',
+  'var(--neon-cyan)',
+  'var(--neon-emerald)',
+  'var(--neon-amber)',
+  'var(--neon-magenta)',
+  'var(--neon-violet)',
+  'var(--neon-orange)',
 ];
 
 export const ReportsTab: React.FC<ReportsTabProps> = ({
@@ -69,6 +78,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   month,
   summary,
   customHogarCategories,
+  exchangeRates = {},
+  budgetRuleConfig,
 }) => {
   const symbol = workspace.currencySymbol;
   const code = workspace.currencyCode;
@@ -107,18 +118,18 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           id,
           label: cat ? cat.name : 'Hogar (General)',
           value: round2((prev?.value || 0) + e.amount),
-          color: cat ? cat.color : '#ffb800',
+          color: cat ? cat.color : 'var(--neon-amber)',
           iconKey: cat?.iconKey || 'Home',
         });
       } else if (donutMode === 'divisions') {
         const id = e.division || 'general';
         const divColors: Record<string, string> = {
-          hogar: '#ffb800',
-          deudas: '#ff2e88',
-          manutenciones: '#ff7b29',
-          inversiones: '#b94eff',
-          bolsillo: '#00ff9d',
-          general: '#00f0ff',
+          hogar: 'var(--neon-amber)',
+          deudas: 'var(--neon-magenta)',
+          manutenciones: 'var(--neon-orange)',
+          inversiones: 'var(--neon-violet)',
+          bolsillo: 'var(--neon-emerald)',
+          general: 'var(--neon-cyan)',
         };
         const prev = map.get(id);
         map.set(id, {
@@ -130,19 +141,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       } else {
         const pk = e.pillar || 'supervivencia';
         const pillarColors: Record<string, string> = {
-          supervivencia: '#00f0ff',
-          opcional: '#00ff9d',
-          cultura: '#b94eff',
-          patrimonio: '#818cf8',
-          imprevisto: '#ffb800',
-          ajuste: '#ff2e88',
+          supervivencia: 'var(--neon-cyan)',
+          opcional: 'var(--neon-emerald)',
+          cultura: 'var(--neon-violet)',
+          patrimonio: 'var(--neon-orange)',
+          imprevisto: 'var(--neon-amber)',
+          ajuste: 'var(--neon-magenta)',
         };
         const prev = map.get(pk);
         map.set(pk, {
           id: pk,
           label: KAKEIBO_PILLARS[pk]?.label || pk,
           value: round2((prev?.value || 0) + e.amount),
-          color: pillarColors[pk] || '#00f0ff',
+          color: pillarColors[pk] || 'var(--neon-cyan)',
         });
       }
     }
@@ -314,15 +325,15 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 
   const budgetVsActualBars = useMemo(() => {
     const envs = [
-      { label: 'Hogar', plan: summary.envelopes.hogar.planned, spent: summary.envelopes.hogar.spent, color: '#ffb800' },
-      { label: 'Deudas', plan: summary.envelopes.deudas.planned, spent: summary.envelopes.deudas.spent, color: '#ff2e88' },
+      { label: 'Hogar', plan: summary.envelopes.hogar.planned, spent: summary.envelopes.hogar.spent, color: 'var(--neon-amber)' },
+      { label: 'Deudas', plan: summary.envelopes.deudas.planned, spent: summary.envelopes.deudas.spent, color: 'var(--neon-magenta)' },
       ...(month.hasManutenciones
         ? [
             {
               label: 'Manut.',
               plan: summary.envelopes.manutenciones.planned,
               spent: summary.envelopes.manutenciones.spent,
-              color: '#ff7b29',
+              color: 'var(--neon-orange)',
             },
           ]
         : []),
@@ -330,19 +341,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         label: 'Inversión',
         plan: summary.envelopes.inversiones.planned,
         spent: summary.envelopes.inversiones.spent,
-        color: '#b94eff',
+        color: 'var(--neon-violet)',
       },
       {
         label: 'Bolsillo',
         plan: summary.envelopes.bolsillo.planned,
         spent: summary.envelopes.bolsillo.spent,
-        color: '#00ff9d',
+        color: 'var(--neon-emerald)',
       },
     ];
     return envs;
   }, [summary, month.hasManutenciones]);
 
-  // Detector Inteligente de Fugas de Dinero (Bloque 2)
+  // Detector Inteligente de Fugas de Dinero
   const leakReport = useMemo(() => {
     const catNames: Record<string, string> = {};
     for (const c of getAllHogarCategories(customHogarCategories)) {
@@ -350,6 +361,50 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     }
     return detectFinancialLeaks(workspace, month.monthKey, catNames);
   }, [workspace, month.monthKey, customHogarCategories]);
+
+  // v2.9.0 — Métricas consolidadas de todos los módulos modernos (50/30/20, Inversiones, Alcancías, Deudas, Pagos Fijos y Comisiones)
+  const budgetRule = useMemo(
+    () => computeBudgetRuleAnalytics(workspace, month, summary, budgetRuleConfig),
+    [workspace, month, summary, budgetRuleConfig]
+  );
+
+  const portfolioSummary = useMemo(
+    () =>
+      computePortfolioAnalytics(
+        workspace.months,
+        workspace.investments || [],
+        code,
+        exchangeRates
+      ),
+    [workspace.months, workspace.investments, code, exchangeRates]
+  );
+
+  const goalsSummary = useMemo(
+    () => computeSavingsGoalsSummary(workspace.savingsGoals || []),
+    [workspace.savingsGoals]
+  );
+
+  const debtsSummary = useMemo(
+    () => computeDebtAnalytics(workspace.months, workspace.debts || [], month.monthKey),
+    [workspace.months, workspace.debts, month.monthKey]
+  );
+
+  const fixedBillsStatus = useMemo(
+    () => computeFixedBillsStatus(workspace.fixedBills || [], month),
+    [workspace.fixedBills, month]
+  );
+
+  const transferCommissionsTotal = useMemo(() => {
+    return round2(
+      targetEntries.reduce(
+        (acc, e) =>
+          e.type === 'channel_transfer' && e.transferFee && e.transferFee > 0
+            ? acc + e.transferFee
+            : acc,
+        0
+      )
+    );
+  }, [targetEntries]);
 
   return (
     <div className="reports-printable-area">
@@ -441,6 +496,223 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Panorama Ejecutivo Actualizado (Inversiones · Alcancías · Deudas · Pagos Fijos) */}
+      <div className="debts-kpi-grid" style={{ marginBottom: '18px' }}>
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Inversiones y Compra-Venta</span>
+            <TrendingUp size={15} className="text-cyan" />
+          </div>
+          <div className="kpi-value text-cyan">
+            {formatMoney(portfolioSummary.totalActiveValueInPlay, symbol)}
+          </div>
+          <div className="kpi-sub">
+            <span>
+              Ganancia neta:{' '}
+              <strong
+                className={`mono ${
+                  portfolioSummary.totalNetProfitLoss >= 0 ? 'text-emerald' : 'text-magenta'
+                }`}
+              >
+                {formatMoney(portfolioSummary.totalNetProfitLoss, symbol, true)} (
+                {portfolioSummary.overallRoiPercent >= 0 ? '+' : ''}
+                {portfolioSummary.overallRoiPercent}%)
+              </strong>
+            </span>
+            {(portfolioSummary.totalCollectedEfectivo > 0 ||
+              portfolioSummary.totalCollectedTransferencia > 0) && (
+              <span>
+                Cobros Efec/Transf:{' '}
+                <strong className="mono text-emerald">
+                  {formatMoney(portfolioSummary.totalCollectedEfectivo, symbol)}
+                </strong>{' '}
+                /{' '}
+                <strong className="mono text-violet">
+                  {formatMoney(portfolioSummary.totalCollectedTransferencia, symbol)}
+                </strong>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Alcancías y Metas</span>
+            <PiggyBank size={15} className="text-emerald" />
+          </div>
+          <div className="kpi-value text-emerald">
+            {formatMoney(goalsSummary.totalSaved, symbol)}
+          </div>
+          <div className="kpi-sub">
+            <span>
+              Este mes:{' '}
+              <strong className="mono text-cyan">
+                +{formatMoney(budgetRule.actualFutureSavings, symbol)}
+              </strong>
+            </span>
+            <span>
+              Avance: <strong className="mono">{goalsSummary.overallPercent}%</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Deudas vs. Por Cobrar</span>
+            <CreditCard size={15} className="text-magenta" />
+          </div>
+          <div
+            className={`kpi-value ${
+              debtsSummary.netDebtPosition >= 0 ? 'text-emerald' : 'text-magenta'
+            }`}
+          >
+            {formatMoney(debtsSummary.netDebtPosition, symbol, true)}
+          </div>
+          <div className="kpi-sub">
+            <span>
+              Debo:{' '}
+              <strong className="mono text-magenta">
+                {formatMoney(debtsSummary.totalPayableRemaining, symbol)}
+              </strong>
+            </span>
+            <span>
+              Me deben:{' '}
+              <strong className="mono text-emerald">
+                {formatMoney(debtsSummary.totalReceivableRemaining, symbol)}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Pagos Fijos y Comisiones</span>
+            <CalendarCheck size={15} className="text-amber" />
+          </div>
+          <div className="kpi-value">
+            {fixedBillsStatus.paidCount}/{fixedBillsStatus.items.length || 0}
+          </div>
+          <div className="kpi-sub">
+            <span>
+              Pendiente fijo:{' '}
+              <strong className="mono text-amber">
+                {formatMoney(fixedBillsStatus.totalPendingAmount, symbol)}
+              </strong>
+            </span>
+            <span>
+              Comisiones ⇄:{' '}
+              <strong className="mono text-magenta">
+                {formatMoney(transferCommissionsTotal, symbol)}
+              </strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Salud Financiera Regla 50 / 30 / 20 en Informes */}
+      {budgetRule.incomeBase > 0 && (
+        <div className="neon-card" style={{ marginBottom: '20px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              flexWrap: 'wrap',
+              marginBottom: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Compass size={17} className="text-cyan" />
+              <h4 style={{ margin: 0, fontSize: '0.96rem' }}>
+                Cumplimiento Regla {budgetRule.config.needsPct} / {budgetRule.config.wantsPct} /{' '}
+                {budgetRule.config.futurePct}% ({formatMonthLabel(month.monthKey)})
+              </h4>
+            </div>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Base analizada:{' '}
+              <strong className="mono text-cyan">
+                {formatMoney(budgetRule.incomeBase, symbol)}
+              </strong>{' '}
+              {budgetRule.config.includeCarryover ? '(Incluye arrastrado)' : '(Ingresos del mes)'}
+            </span>
+          </div>
+
+          <div className="budget-rule-grid">
+            {[
+              {
+                key: 'needs',
+                label: `Necesidades (${budgetRule.config.needsPct}%)`,
+                accent: 'cyan' as const,
+                data: budgetRule.needs,
+                invertGood: false,
+              },
+              {
+                key: 'wants',
+                label: `Deseos (${budgetRule.config.wantsPct}%)`,
+                accent: 'violet' as const,
+                data: budgetRule.wants,
+                invertGood: false,
+              },
+              {
+                key: 'future',
+                label: `Ahorro + Inversión (${budgetRule.config.futurePct}%)`,
+                accent: 'emerald' as const,
+                data: budgetRule.future,
+                invertGood: true,
+              },
+            ].map((row) => {
+              const barPct =
+                row.data.targetAmount > 0
+                  ? Math.min(100, Math.round((row.data.actualAmount / row.data.targetAmount) * 100))
+                  : 0;
+              return (
+                <div key={row.key} className="budget-rule-card">
+                  <div className="budget-rule-card-head">
+                    <span className={`budget-rule-badge ${row.accent}`}>{row.label}</span>
+                    <strong className="mono" style={{ fontSize: '0.84rem' }}>
+                      {row.data.actualPctOfBase}% real
+                    </strong>
+                  </div>
+                  <div className="budget-rule-progress-track">
+                    <div
+                      className={`budget-rule-progress-fill ${
+                        row.data.isOverTarget ? 'danger' : row.accent
+                      }`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                  <div className="budget-rule-metrics-row">
+                    <span>
+                      Ideal:{' '}
+                      <strong className="mono">
+                        {formatMoney(row.data.targetAmount, symbol)}
+                      </strong>
+                    </span>
+                    <span>
+                      Real:{' '}
+                      <strong
+                        className={`mono ${
+                          row.data.isOverTarget
+                            ? 'text-magenta'
+                            : row.invertGood &&
+                                row.data.actualAmount >= row.data.targetAmount &&
+                                row.data.targetAmount > 0
+                              ? 'text-emerald'
+                              : ''
+                        }`}
+                      >
+                        {formatMoney(row.data.actualAmount, symbol)}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Detector Inteligente de Fugas y Ritmo Diario */}
       <div className="neon-card" style={{ marginBottom: '20px' }}>
@@ -606,7 +878,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     cy="100"
                     r="74"
                     fill="none"
-                    stroke="rgba(255,255,255,0.06)"
+                    stroke="var(--border-subtle)"
                     strokeWidth="22"
                   />
                   {donutArcs.map((arc) => {
@@ -685,7 +957,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     onMouseLeave={() => setHoveredSliceId(null)}
                     style={{
                       background:
-                        hoveredSliceId === arc.id ? 'rgba(255,255,255,0.06)' : 'transparent',
+                        hoveredSliceId === arc.id ? 'var(--bg-elevated)' : 'transparent',
                     }}
                   >
                     <div
@@ -763,8 +1035,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             >
               <defs>
                 <linearGradient id="neonTotalGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#00f0ff" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#00f0ff" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="var(--neon-cyan)" stopOpacity="0.26" />
+                  <stop offset="100%" stopColor="var(--neon-cyan)" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -776,7 +1048,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   x2={lineChartGeom.W - 14}
                   y1={lineChartGeom.H * t}
                   y2={lineChartGeom.H * t}
-                  stroke="rgba(255,255,255,0.06)"
+                  stroke="var(--border-subtle)"
                   strokeDasharray="3 3"
                 />
               ))}
@@ -789,16 +1061,26 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <path
                 d={lineChartGeom.trPath}
                 fill="none"
-                stroke="#b94eff"
+                stroke="var(--neon-violet)"
                 strokeWidth="2"
                 strokeDasharray="4 2"
               />
 
               {/* Efectivo Curve */}
-              <path d={lineChartGeom.efPath} fill="none" stroke="#00ff9d" strokeWidth="2" />
+              <path
+                d={lineChartGeom.efPath}
+                fill="none"
+                stroke="var(--neon-emerald)"
+                strokeWidth="2"
+              />
 
               {/* Total General Curve */}
-              <path d={lineChartGeom.totalPath} fill="none" stroke="#00f0ff" strokeWidth="2.8" />
+              <path
+                d={lineChartGeom.totalPath}
+                fill="none"
+                stroke="var(--neon-cyan)"
+                strokeWidth="2.8"
+              />
 
               {/* Interactive Day Hover Zones */}
               {dailySeries.map((pt, i) => {
@@ -814,9 +1096,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                           x2={cx}
                           y1="14"
                           y2={lineChartGeom.H - 24}
-                          stroke="rgba(0,240,255,0.45)"
+                          stroke="var(--border-cyan)"
                         />
-                        <circle cx={cx} cy={cy} r="5" fill="#00f0ff" />
+                        <circle cx={cx} cy={cy} r="5" fill="var(--neon-cyan)" />
                       </>
                     )}
                     {(pt.day === 1 ||
@@ -828,7 +1110,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                         x={cx}
                         y={lineChartGeom.H - 6}
                         textAnchor="middle"
-                        fill="#7f95b8"
+                        fill="var(--text-muted)"
                         fontSize="10"
                       >
                         D{String(pt.day).padStart(2, '0')}
@@ -863,7 +1145,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   marginTop: '8px',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  background: 'rgba(8, 12, 23, 0.82)',
+                  background: 'var(--bg-input)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -956,7 +1238,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${w.income > 0 ? incH : 3}px`,
-                                background: 'linear-gradient(180deg, #00ff9d, rgba(0,255,157,0.3))',
+                                background: 'var(--neon-emerald)',
                               }}
                               title={`${w.label} Entradas: ${formatMoney(w.income, symbol)}`}
                             />
@@ -964,7 +1246,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${w.expense > 0 ? expH : 3}px`,
-                                background: 'linear-gradient(180deg, #ff2e88, rgba(255,46,136,0.3))',
+                                background: 'var(--neon-magenta)',
                               }}
                               title={`${w.label} Salidas: ${formatMoney(w.expense, symbol)}`}
                             />
@@ -1010,7 +1292,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${b.plan > 0 ? planH : 3}px`,
-                                background: 'rgba(0, 240, 255, 0.45)',
+                                background: 'var(--neon-cyan-dim)',
                                 border: '1px solid var(--neon-cyan)',
                               }}
                               title={`${b.label} Planificado: ${formatMoney(b.plan, symbol)}`}
@@ -1019,7 +1301,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${b.spent > 0 ? spentH : 3}px`,
-                                background: over ? '#ff2e88' : b.color,
+                                background: over ? 'var(--neon-magenta)' : b.color,
                               }}
                               title={`${b.label} Gastado: ${formatMoney(b.spent, symbol)}`}
                             />
@@ -1085,21 +1367,21 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 borderRadius: '999px',
                 overflow: 'hidden',
                 display: 'flex',
-                background: 'rgba(255,255,255,0.06)',
+                background: 'var(--bg-input)',
                 border: '1px solid var(--border-subtle)',
               }}
             >
               <div
                 style={{
                   width: `${channelComparison.pctEf}%`,
-                  background: 'linear-gradient(90deg, #00ff9d, #00c87a)',
+                  background: 'var(--neon-emerald)',
                   transition: 'width 0.25s',
                 }}
               />
               <div
                 style={{
                   width: `${channelComparison.pctTr}%`,
-                  background: 'linear-gradient(90deg, #8b5cf6, #b94eff)',
+                  background: 'var(--neon-violet)',
                   transition: 'width 0.25s',
                 }}
               />
@@ -1133,7 +1415,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                             className="vbar-col"
                             style={{
                               height: `${mb.inflow > 0 ? inH : 3}px`,
-                              background: '#00f0ff',
+                              background: 'var(--neon-cyan)',
                             }}
                             title={`${mb.label} Disponible: ${formatMoney(mb.inflow, symbol)}`}
                           />
@@ -1141,7 +1423,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                             className="vbar-col"
                             style={{
                               height: `${mb.outflow > 0 ? outH : 3}px`,
-                              background: '#ff2e88',
+                              background: 'var(--neon-magenta)',
                             }}
                             title={`${mb.label} Salidas: ${formatMoney(mb.outflow, symbol)}`}
                           />

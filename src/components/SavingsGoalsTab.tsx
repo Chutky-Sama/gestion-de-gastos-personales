@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BudgetRuleAnalytics,
   SavingsGoalComputedMetrics,
   computeSavingsGoalsSummary,
   getTodayDateString,
@@ -37,6 +38,8 @@ interface SavingsGoalsTabProps {
   currencyCode: string;
   currencySymbol: string;
   goals: SavingsGoal[];
+  budgetRuleAnalytics?: BudgetRuleAnalytics;
+  onNavigateEnvelopeRule?: () => void;
   onCreateGoal: (payload: {
     name: string;
     targetAmount: number;
@@ -104,6 +107,8 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
   monthKey,
   currencySymbol,
   goals,
+  budgetRuleAnalytics,
+  onNavigateEnvelopeRule,
   onCreateGoal,
   onUpdateGoal,
   onRecordGoalEvent,
@@ -268,6 +273,44 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
 
   return (
     <div>
+      {budgetRuleAnalytics && budgetRuleAnalytics.incomeBase > 0 && (
+        <div className="future-rule-mini-strip" style={{ marginBottom: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="budget-rule-badge emerald">
+              Meta {budgetRuleAnalytics.config.futurePct}% del mes (Ahorro + Inversión)
+            </span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Objetivo total:{' '}
+              <strong className="mono text-emerald">
+                {formatMoney(budgetRuleAnalytics.future.targetAmount, currencySymbol)}
+              </strong>{' '}
+              · Cuota sugerida en Alcancías:{' '}
+              <strong className="mono">
+                {formatMoney(budgetRuleAnalytics.targetFutureSavings, currencySymbol)}
+              </strong>{' '}
+              · Ahorrado este mes:{' '}
+              <strong className="mono text-cyan">
+                {formatMoney(budgetRuleAnalytics.actualFutureSavings, currencySymbol)}
+              </strong>{' '}
+              (+ {formatMoney(budgetRuleAnalytics.actualFutureInvestments, currencySymbol)} en
+              Inversiones)
+            </span>
+          </div>
+
+          {onNavigateEnvelopeRule && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '4px 9px', fontSize: '0.74rem' }}
+              onClick={onNavigateEnvelopeRule}
+            >
+              Ver regla {budgetRuleAnalytics.config.needsPct}/{budgetRuleAnalytics.config.wantsPct}/
+              {budgetRuleAnalytics.config.futurePct}%
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 1. 4-Card Summary Row */}
       <div className="debts-kpi-grid" style={{ marginBottom: '16px' }}>
         <div className="neon-card">

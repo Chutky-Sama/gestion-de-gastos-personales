@@ -1,7 +1,9 @@
 import { HogarCategoryDef } from '../shared/hogarCategories';
 import {
   AppDatabase,
+  AppThemeId,
   AutoBackupConfig,
+  BudgetRuleConfig,
   DebtEventKind,
   DebtInterestMode,
   DebtKind,
@@ -16,6 +18,7 @@ import {
   KakeiboPillar,
   MonthAllocations,
   MonthReflection,
+  PaymentCollectionMode,
   PaymentMethod,
   SavingsGoalColor,
   SavingsGoalEventKind,
@@ -211,6 +214,8 @@ export const api = {
     currentSalary?: number;
     hasManutencionesDefault?: boolean;
     customHogarCategories?: HogarCategoryDef[];
+    themeId?: AppThemeId;
+    budgetRule?: Partial<BudgetRuleConfig>;
     syncMonthKey?: string;
   }) => {
     const info = await getDesktopInfo();
@@ -394,6 +399,9 @@ export const api = {
       date?: string;
       monthKey?: string;
       paymentMethod?: PaymentMethod;
+      paymentCollectionMode?: PaymentCollectionMode;
+      efectivoPortionInSaleCurrency?: number;
+      transferenciaPortionInSaleCurrency?: number;
       creditToLedger?: boolean;
       productId?: string;
       unitsCount?: number;
@@ -401,8 +409,12 @@ export const api = {
       unitPriceInSaleCurrency?: number;
       amountInSaleCurrency?: number;
       exchangeRateUsed?: number;
+      restockCurrency?: string;
+      restockTotalLotCost?: number;
       restockUnitCost?: number;
       restockExtraCost?: number;
+      updatedSalePricesByCurrency?: Record<string, number>;
+      updatedTransferSalePricesByCurrency?: Record<string, number>;
       note?: string;
     }
   ) => {

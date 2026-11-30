@@ -4037,9 +4037,1051 @@ input[type='number'].neon-input {
   justify-content: center;
   padding: 6px 10px;
   border-radius: 8px;
-  background: rgba(56, 189, 248, 0.07);
-  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: var(--neon-cyan-dim);
+  border: 1px solid var(--border-cyan);
 }
+
+/* ============================================================================
+   v2.9.0 — Motor de 10 Temas Visuales (Acabado Mate Real sin Brillos Neón)
+   ============================================================================ */
+
+/* 1. Clásico Claro (Papel / Día) */
+html[data-theme="classic-light"] {
+  --bg-void: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-card-hover: #edf2f7;
+  --bg-input: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --neon-cyan: #0369a1;
+  --neon-cyan-dim: rgba(3, 105, 161, 0.09);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #15803d;
+  --neon-emerald-dim: rgba(21, 128, 61, 0.09);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #be123c;
+  --neon-magenta-dim: rgba(190, 18, 60, 0.08);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #6d28d9;
+  --neon-violet-dim: rgba(109, 40, 217, 0.08);
+  --neon-violet-glow: transparent;
+  --neon-amber: #b45309;
+  --neon-amber-dim: rgba(180, 83, 9, 0.09);
+  --neon-amber-glow: transparent;
+  --neon-orange: #c2410c;
+  --neon-orange-dim: rgba(194, 65, 12, 0.09);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-cyan: rgba(15, 23, 42, 0.16);
+}
+
+/* 2. Clásico Oscuro (Carbón Mate · Cero Neón / Baja Saturación) */
+html[data-theme="classic-dark"] {
+  --bg-void: #131416;
+  --bg-surface: #1b1d20;
+  --bg-elevated: #23262a;
+  --bg-card-hover: #2a2e33;
+  --bg-input: #16181b;
+  --text-primary: #e2e4e8;
+  --text-secondary: #9aa0a8;
+  --text-muted: #6e747d;
+  --neon-cyan: #6d96b8;
+  --neon-cyan-dim: rgba(109, 150, 184, 0.12);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #5f9e7d;
+  --neon-emerald-dim: rgba(95, 158, 125, 0.12);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #bf6b73;
+  --neon-magenta-dim: rgba(191, 107, 115, 0.12);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #8c7cae;
+  --neon-violet-dim: rgba(140, 124, 174, 0.12);
+  --neon-violet-glow: transparent;
+  --neon-amber: #bf9458;
+  --neon-amber-dim: rgba(191, 148, 88, 0.12);
+  --neon-amber-glow: transparent;
+  --neon-orange: #bd7a56;
+  --neon-orange-dim: rgba(189, 122, 86, 0.12);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-cyan: rgba(255, 255, 255, 0.14);
+}
+
+/* 3. Oscuro / Claro Mixto (Sidebar Mate Ejecutivo + Hoja Principal Clara) */
+html[data-theme="executive-mix"] {
+  --bg-void: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-card-hover: #edf2f7;
+  --bg-input: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --neon-cyan: #0369a1;
+  --neon-cyan-dim: rgba(3, 105, 161, 0.09);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #15803d;
+  --neon-emerald-dim: rgba(21, 128, 61, 0.09);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #be123c;
+  --neon-magenta-dim: rgba(190, 18, 60, 0.08);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #6d28d9;
+  --neon-violet-dim: rgba(109, 40, 217, 0.08);
+  --neon-violet-glow: transparent;
+  --neon-amber: #b45309;
+  --neon-amber-dim: rgba(180, 83, 9, 0.09);
+  --neon-amber-glow: transparent;
+  --neon-orange: #c2410c;
+  --neon-orange-dim: rgba(194, 65, 12, 0.09);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-cyan: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="executive-mix"] .app-sidebar {
+  --bg-void: #0f141d;
+  --bg-surface: #141b26;
+  --bg-elevated: #1e2736;
+  --bg-input: #101620;
+  --text-primary: #e5e9f0;
+  --text-secondary: #9aa5b5;
+  --text-muted: #6e7b8f;
+  --neon-cyan: #729ec2;
+  --neon-cyan-dim: rgba(114, 158, 194, 0.13);
+  --neon-emerald: #67a384;
+  --neon-magenta: #c4707a;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-cyan: rgba(255, 255, 255, 0.15);
+  background: #141b26 !important;
+  color: #e5e9f0;
+}
+
+/* 4. Catppuccin Mocha (Oscuro Pastel Mate · Tonos Suavizados) */
+html[data-theme="catppuccin-mocha"] {
+  --bg-void: #181825;
+  --bg-surface: #1e1e2e;
+  --bg-elevated: #26273a;
+  --bg-card-hover: #313244;
+  --bg-input: #151521;
+  --text-primary: #cdd6f4;
+  --text-secondary: #a6adc8;
+  --text-muted: #7f849c;
+  --neon-cyan: #729fcf;
+  --neon-cyan-dim: rgba(114, 159, 207, 0.12);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #76ad80;
+  --neon-emerald-dim: rgba(118, 173, 128, 0.12);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #c47488;
+  --neon-magenta-dim: rgba(196, 116, 136, 0.12);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #9e84c9;
+  --neon-violet-dim: rgba(158, 132, 201, 0.13);
+  --neon-violet-glow: transparent;
+  --neon-amber: #c7a473;
+  --neon-amber-dim: rgba(199, 164, 115, 0.12);
+  --neon-amber-glow: transparent;
+  --neon-orange: #c48766;
+  --neon-orange-dim: rgba(196, 135, 102, 0.12);
+  --border-subtle: rgba(205, 214, 244, 0.09);
+  --border-cyan: rgba(205, 214, 244, 0.15);
+}
+
+/* 5. Catppuccin Latte (Claro Crema Mate) */
+html[data-theme="catppuccin-latte"] {
+  --bg-void: #e6e9ef;
+  --bg-surface: #eff1f5;
+  --bg-elevated: #e4e7ee;
+  --bg-card-hover: #dce0e8;
+  --bg-input: #ffffff;
+  --text-primary: #4c4f69;
+  --text-secondary: #5c5f77;
+  --text-muted: #7c7f93;
+  --neon-cyan: #2a7ab0;
+  --neon-cyan-dim: rgba(42, 122, 176, 0.1);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #3a8732;
+  --neon-emerald-dim: rgba(58, 135, 50, 0.1);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #b82847;
+  --neon-magenta-dim: rgba(184, 40, 71, 0.09);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #7952b3;
+  --neon-violet-dim: rgba(121, 82, 179, 0.1);
+  --neon-violet-glow: transparent;
+  --neon-amber: #b87824;
+  --neon-amber-dim: rgba(184, 120, 36, 0.1);
+  --neon-amber-glow: transparent;
+  --neon-orange: #c76228;
+  --neon-orange-dim: rgba(199, 98, 40, 0.1);
+  --border-subtle: rgba(76, 79, 105, 0.12);
+  --border-cyan: rgba(76, 79, 105, 0.18);
+}
+
+/* 6. Dracula (Nocturno Mate · Sin Verdes ni Rosas Chillones) */
+html[data-theme="dracula"] {
+  --bg-void: #1d1e26;
+  --bg-surface: #252732;
+  --bg-elevated: #2f3140;
+  --bg-card-hover: #383b4c;
+  --bg-input: #191a22;
+  --text-primary: #e4e5ec;
+  --text-secondary: #a7abc0;
+  --text-muted: #787d96;
+  --neon-cyan: #6d9fb5;
+  --neon-cyan-dim: rgba(109, 159, 181, 0.12);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #5fa37c;
+  --neon-emerald-dim: rgba(95, 163, 124, 0.12);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #ba6e94;
+  --neon-magenta-dim: rgba(186, 110, 148, 0.12);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #937ec2;
+  --neon-violet-dim: rgba(147, 126, 194, 0.13);
+  --neon-violet-glow: transparent;
+  --neon-amber: #bf9260;
+  --neon-amber-dim: rgba(191, 146, 96, 0.12);
+  --neon-amber-glow: transparent;
+  --neon-orange: #ba6c64;
+  --neon-orange-dim: rgba(186, 108, 100, 0.12);
+  --border-subtle: rgba(228, 229, 236, 0.09);
+  --border-cyan: rgba(228, 229, 236, 0.15);
+}
+
+/* 7. Nord (Ártico Mate) */
+html[data-theme="nord"] {
+  --bg-void: #242933;
+  --bg-surface: #2e3440;
+  --bg-elevated: #383f4e;
+  --bg-card-hover: #434c5e;
+  --bg-input: #20252e;
+  --text-primary: #e5e9f0;
+  --text-secondary: #b8c2d1;
+  --text-muted: #8692a4;
+  --neon-cyan: #76a3b5;
+  --neon-cyan-dim: rgba(118, 163, 181, 0.13);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #83a372;
+  --neon-emerald-dim: rgba(131, 163, 114, 0.13);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #b5656e;
+  --neon-magenta-dim: rgba(181, 101, 110, 0.13);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #a17f9a;
+  --neon-violet-dim: rgba(161, 127, 154, 0.13);
+  --neon-violet-glow: transparent;
+  --neon-amber: #c9ae74;
+  --neon-amber-dim: rgba(201, 174, 116, 0.13);
+  --neon-amber-glow: transparent;
+  --neon-orange: #ba7b66;
+  --neon-orange-dim: rgba(186, 123, 102, 0.13);
+  --border-subtle: rgba(229, 233, 240, 0.09);
+  --border-cyan: rgba(229, 233, 240, 0.15);
+}
+
+/* 8. Tokyo Night (Índigo Mate) */
+html[data-theme="tokyo-night"] {
+  --bg-void: #16161e;
+  --bg-surface: #1b1c27;
+  --bg-elevated: #242736;
+  --bg-card-hover: #2d3145;
+  --bg-input: #13141b;
+  --text-primary: #c0caf5;
+  --text-secondary: #949ec4;
+  --text-muted: #687194;
+  --neon-cyan: #6796bd;
+  --neon-cyan-dim: rgba(103, 150, 189, 0.12);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #729e68;
+  --neon-emerald-dim: rgba(114, 158, 104, 0.12);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #bd6a7d;
+  --neon-magenta-dim: rgba(189, 106, 125, 0.12);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #917cc2;
+  --neon-violet-dim: rgba(145, 124, 194, 0.13);
+  --neon-violet-glow: transparent;
+  --neon-amber: #bf965c;
+  --neon-amber-dim: rgba(191, 150, 92, 0.12);
+  --neon-amber-glow: transparent;
+  --neon-orange: #bd7d56;
+  --neon-orange-dim: rgba(189, 125, 86, 0.12);
+  --border-subtle: rgba(192, 202, 245, 0.09);
+  --border-cyan: rgba(192, 202, 245, 0.15);
+}
+
+/* 9. Gruvbox Dark (Tierra Cálido Mate · Paleta Apagada Oficial) */
+html[data-theme="gruvbox-dark"] {
+  --bg-void: #1d2021;
+  --bg-surface: #262524;
+  --bg-elevated: #32302f;
+  --bg-card-hover: #3c3836;
+  --bg-input: #191b1c;
+  --text-primary: #dfd2b4;
+  --text-secondary: #b8a98e;
+  --text-muted: #8f8273;
+  --neon-cyan: #729688;
+  --neon-cyan-dim: rgba(114, 150, 136, 0.13);
+  --neon-cyan-glow: transparent;
+  --neon-emerald: #8a9946;
+  --neon-emerald-dim: rgba(138, 153, 70, 0.13);
+  --neon-emerald-glow: transparent;
+  --neon-magenta: #bf5c4d;
+  --neon-magenta-dim: rgba(191, 92, 77, 0.13);
+  --neon-magenta-glow: transparent;
+  --neon-violet: #ab6c86;
+  --neon-violet-dim: rgba(171, 108, 134, 0.13);
+  --neon-violet-glow: transparent;
+  --neon-amber: #c2933a;
+  --neon-amber-dim: rgba(194, 147, 58, 0.13);
+  --neon-amber-glow: transparent;
+  --neon-orange: #c27338;
+  --neon-orange-dim: rgba(194, 115, 56, 0.13);
+  --border-subtle: rgba(223, 210, 180, 0.1);
+  --border-cyan: rgba(223, 210, 180, 0.16);
+}
+
+/* ============================================================================
+   Desactivación Total del Efecto Neón en todos los Temas No-Neón
+   ============================================================================ */
+
+/* 1. Superficies planas mate y eliminación de degradados/halos neón */
+html[data-theme]:not([data-theme="neon"]) body {
+  background-image: none !important;
+  background-color: var(--bg-void);
+}
+
+html[data-theme]:not([data-theme="neon"]) .personal-seal-img {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22)) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .app-sidebar {
+  background: var(--bg-surface);
+  border-right-color: var(--border-subtle);
+}
+
+html[data-theme]:not([data-theme="neon"]) .topbar,
+html[data-theme]:not([data-theme="neon"]) .workspace-topbar {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+/* 2. Tarjetas, paneles, tablas y modales con bordes neutros mate (sin marcos de colores neón) */
+html[data-theme]:not([data-theme="neon"]) .neon-card,
+html[data-theme]:not([data-theme="neon"]) .neon-card.card-cyan,
+html[data-theme]:not([data-theme="neon"]) .neon-card.card-emerald,
+html[data-theme]:not([data-theme="neon"]) .neon-card.card-magenta,
+html[data-theme]:not([data-theme="neon"]) .neon-card.card-violet,
+html[data-theme]:not([data-theme="neon"]) .neon-card.card-amber,
+html[data-theme]:not([data-theme="neon"]) .composer-panel,
+html[data-theme]:not([data-theme="neon"]) .ledger-book,
+html[data-theme]:not([data-theme="neon"]) .debts-creator-card {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .modal-panel,
+html[data-theme]:not([data-theme="neon"]) .ext-calendar-popover,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-menu,
+html[data-theme]:not([data-theme="neon"]) .theme-popover-panel,
+html[data-theme]:not([data-theme="neon"]) .toast-banner {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-cyan) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .sidebar-currency-box,
+html[data-theme]:not([data-theme="neon"]) .currency-switcher,
+html[data-theme]:not([data-theme="neon"]) .month-switcher,
+html[data-theme]:not([data-theme="neon"]) .nav-tabs,
+html[data-theme]:not([data-theme="neon"]) .segmented-control,
+html[data-theme]:not([data-theme="neon"]) .live-balances-bar,
+html[data-theme]:not([data-theme="neon"]) .ledger-envelopes-bar,
+html[data-theme]:not([data-theme="neon"]) .ledger-env-mini-item,
+html[data-theme]:not([data-theme="neon"]) .envelope-mini-card,
+html[data-theme]:not([data-theme="neon"]) .ledger-book-header,
+html[data-theme]:not([data-theme="neon"]) .week-box,
+html[data-theme]:not([data-theme="neon"]) .mini-fee-toggle,
+html[data-theme]:not([data-theme="neon"]) .calendar-year-bar,
+html[data-theme]:not([data-theme="neon"]) .inv-card-metrics-grid,
+html[data-theme]:not([data-theme="neon"]) .debt-numbers-row,
+html[data-theme]:not([data-theme="neon"]) .debt-interest-breakdown,
+html[data-theme]:not([data-theme="neon"]) .merch-drafts-wrap,
+html[data-theme]:not([data-theme="neon"]) .merch-sale-price-item,
+html[data-theme]:not([data-theme="neon"]) .merch-proj-pill,
+html[data-theme]:not([data-theme="neon"]) .fixed-bills-body,
+html[data-theme]:not([data-theme="neon"]) .timeline-item,
+html[data-theme]:not([data-theme="neon"]) .split-payment-box,
+html[data-theme]:not([data-theme="neon"]) .inv-ledger-credit-box,
+html[data-theme]:not([data-theme="neon"]) .debt-interest-config-box,
+html[data-theme]:not([data-theme="neon"]) .merch-product-row,
+html[data-theme]:not([data-theme="neon"]) .merch-builder-card,
+html[data-theme]:not([data-theme="neon"]) .merch-draft-card,
+html[data-theme]:not([data-theme="neon"]) .merch-cost-summary-strip,
+html[data-theme]:not([data-theme="neon"]) .quick-preset-chip,
+html[data-theme]:not([data-theme="neon"]) .smart-reminder-chip,
+html[data-theme]:not([data-theme="neon"]) .balance-chip,
+html[data-theme]:not([data-theme="neon"]) .fixed-bill-chip,
+html[data-theme]:not([data-theme="neon"]) .channel-mini-box,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-icon-dot {
+  background: var(--bg-elevated) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .month-trigger-btn:hover,
+html[data-theme]:not([data-theme="neon"]) .quick-preset-add-trigger:hover,
+html[data-theme]:not([data-theme="neon"]) .quick-preset-chip:hover {
+  background: var(--bg-card-hover) !important;
+  border-color: var(--border-cyan) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .quick-preset-add-trigger {
+  border-color: var(--border-cyan) !important;
+}
+
+/* 3. Botones mate (reemplaza todos los rgba(0, 240, 255) / rgba(0, 255, 157) / rgba(255, 46, 136) y sombras luminosas) */
+html[data-theme]:not([data-theme="neon"]) .btn-cyan,
+html[data-theme]:not([data-theme="neon"]) .inv-btn-withdraw {
+  background: var(--neon-cyan-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-cyan) 42%, transparent) !important;
+  color: var(--neon-cyan) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-cyan:hover:not(:disabled),
+html[data-theme]:not([data-theme="neon"]) .inv-btn-withdraw:hover {
+  background: color-mix(in srgb, var(--neon-cyan) 20%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-emerald,
+html[data-theme]:not([data-theme="neon"]) .inv-btn-gain {
+  background: var(--neon-emerald-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-emerald) 42%, transparent) !important;
+  color: var(--neon-emerald) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-emerald:hover:not(:disabled),
+html[data-theme]:not([data-theme="neon"]) .inv-btn-gain:hover {
+  background: color-mix(in srgb, var(--neon-emerald) 20%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-magenta,
+html[data-theme]:not([data-theme="neon"]) .inv-btn-loss {
+  background: var(--neon-magenta-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-magenta) 42%, transparent) !important;
+  color: var(--neon-magenta) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-magenta:hover:not(:disabled),
+html[data-theme]:not([data-theme="neon"]) .inv-btn-loss:hover {
+  background: color-mix(in srgb, var(--neon-magenta) 20%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-violet,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-manage-btn {
+  background: var(--neon-violet-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-violet) 42%, transparent) !important;
+  color: var(--neon-violet) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-violet:hover:not(:disabled),
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-manage-btn:hover {
+  background: color-mix(in srgb, var(--neon-violet) 20%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-ghost {
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .btn-ghost:hover:not(:disabled) {
+  background: var(--bg-card-hover) !important;
+  border-color: var(--border-cyan) !important;
+  box-shadow: none !important;
+}
+
+/* 4. Navegación, pestañas activas, selectores segmentados, switches, inputs y barras de progreso sin resplandor */
+html[data-theme]:not([data-theme="neon"]) .sidebar-nav-item.active,
+html[data-theme]:not([data-theme="neon"]) .nav-tab.active,
+html[data-theme]:not([data-theme="neon"]) .currency-chip-btn.active,
+html[data-theme]:not([data-theme="neon"]) .seg-btn.active {
+  background: var(--neon-cyan-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-cyan) 36%, transparent) !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .sidebar-nav-item.active svg {
+  color: var(--neon-cyan);
+}
+
+html[data-theme]:not([data-theme="neon"]) .sidebar-nav-item.active .sidebar-badge,
+html[data-theme]:not([data-theme="neon"]) .seg-btn.active .seg-count {
+  background: color-mix(in srgb, var(--neon-cyan) 22%, transparent) !important;
+  color: var(--text-primary) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .sidebar-badge.badge-alert {
+  background: var(--neon-magenta-dim) !important;
+  color: var(--neon-magenta) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .type-switch-btn.active-expense,
+html[data-theme]:not([data-theme="neon"]) .type-switch-btn.active-income,
+html[data-theme]:not([data-theme="neon"]) .type-switch-btn.active-transfer,
+html[data-theme]:not([data-theme="neon"]) .inv-modal-kind-btn.active {
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-modal-kind-btn.active {
+  background: var(--neon-violet-dim) !important;
+  border-color: var(--neon-violet) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .neon-input:focus,
+html[data-theme]:not([data-theme="neon"]) .neon-select:focus,
+html[data-theme]:not([data-theme="neon"]) .neon-textarea:focus,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-trigger:hover,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-trigger.is-open {
+  border-color: var(--neon-cyan) !important;
+  box-shadow: 0 0 0 2px var(--neon-cyan-dim) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .fill-cyan,
+html[data-theme]:not([data-theme="neon"]) .fill-emerald,
+html[data-theme]:not([data-theme="neon"]) .fill-magenta,
+html[data-theme]:not([data-theme="neon"]) .fill-violet,
+html[data-theme]:not([data-theme="neon"]) .fill-amber,
+html[data-theme]:not([data-theme="neon"]) .pulse-dot,
+html[data-theme]:not([data-theme="neon"]) .switch-track.on,
+html[data-theme]:not([data-theme="neon"]) .switch-track.on .switch-thumb {
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .switch-track.on {
+  background: var(--neon-emerald-dim) !important;
+  border-color: var(--neon-emerald) !important;
+}
+
+/* 5. Tabla del Libro Diario, Etiquetas, Calendario, Hogar, Deudas e Inversiones en modo Mate */
+html[data-theme]:not([data-theme="neon"]) .ledger-table th {
+  background: var(--bg-elevated) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  color: var(--text-secondary);
+}
+
+html[data-theme]:not([data-theme="neon"]) .ledger-table tbody tr:hover {
+  background: var(--bg-card-hover) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .ledger-opening-row {
+  background: var(--bg-elevated) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .div-cyan,
+html[data-theme]:not([data-theme="neon"]) .context-currency-pill,
+html[data-theme]:not([data-theme="neon"]) .inv-risk-badge.risk-medium,
+html[data-theme]:not([data-theme="neon"]) .inv-mini-risk-tag.risk-medium,
+html[data-theme]:not([data-theme="neon"]) .inv-ev-badge.tone-cyan,
+html[data-theme]:not([data-theme="neon"]) .debt-prio-medium {
+  background: var(--neon-cyan-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-cyan) 32%, transparent) !important;
+  color: var(--neon-cyan) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .div-emerald,
+html[data-theme]:not([data-theme="neon"]) .day1-pill,
+html[data-theme]:not([data-theme="neon"]) .inv-risk-badge.risk-low,
+html[data-theme]:not([data-theme="neon"]) .inv-mini-risk-tag.risk-low,
+html[data-theme]:not([data-theme="neon"]) .inv-ev-badge.tone-emerald,
+html[data-theme]:not([data-theme="neon"]) .inv-ev-ledger-chip,
+html[data-theme]:not([data-theme="neon"]) .inv-inline-contrib,
+html[data-theme]:not([data-theme="neon"]) .debt-kind-tag.receivable,
+html[data-theme]:not([data-theme="neon"]) .debt-status-chip.settled,
+html[data-theme]:not([data-theme="neon"]) .fixed-bill-item.is-paid {
+  background: var(--neon-emerald-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-emerald) 32%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .div-magenta,
+html[data-theme]:not([data-theme="neon"]) .inv-risk-badge.risk-speculative,
+html[data-theme]:not([data-theme="neon"]) .inv-mini-risk-tag.risk-speculative,
+html[data-theme]:not([data-theme="neon"]) .inv-stoploss-badge,
+html[data-theme]:not([data-theme="neon"]) .inv-ev-badge.tone-rose,
+html[data-theme]:not([data-theme="neon"]) .debt-kind-tag.payable,
+html[data-theme]:not([data-theme="neon"]) .debt-prio-urgent,
+html[data-theme]:not([data-theme="neon"]) .debt-status-chip.overdue,
+html[data-theme]:not([data-theme="neon"]) .leak-card.severity-high,
+html[data-theme]:not([data-theme="neon"]) .smart-reminder-chip.urgent {
+  background: var(--neon-magenta-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-magenta) 34%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .div-violet,
+html[data-theme]:not([data-theme="neon"]) .inv-val-mode-chip,
+html[data-theme]:not([data-theme="neon"]) .inv-ev-badge.tone-violet {
+  background: var(--neon-violet-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-violet) 32%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .div-amber,
+html[data-theme]:not([data-theme="neon"]) .inv-risk-badge.risk-high,
+html[data-theme]:not([data-theme="neon"]) .inv-mini-risk-tag.risk-high,
+html[data-theme]:not([data-theme="neon"]) .inv-stress-box,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-empty,
+html[data-theme]:not([data-theme="neon"]) .debt-prio-high,
+html[data-theme]:not([data-theme="neon"]) .debt-status-chip.due-soon,
+html[data-theme]:not([data-theme="neon"]) .debt-interest-badge,
+html[data-theme]:not([data-theme="neon"]) .debt-quota-warning,
+html[data-theme]:not([data-theme="neon"]) .leak-card.severity-medium,
+html[data-theme]:not([data-theme="neon"]) .smart-reminders-bar,
+html[data-theme]:not([data-theme="neon"]) .smart-reminder-chip.soon {
+  background: var(--neon-amber-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-amber) 34%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-kpi-box.inv-kpi-positive {
+  background: var(--neon-emerald-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-emerald) 32%, transparent) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-kpi-box.inv-kpi-negative,
+html[data-theme]:not([data-theme="neon"]) .inv-alert-banner,
+html[data-theme]:not([data-theme="neon"]) .demo-active-banner {
+  background: var(--neon-magenta-dim) !important;
+  border-color: color-mix(in srgb, var(--neon-magenta) 36%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .setup-banner,
+html[data-theme]:not([data-theme="neon"]) .month-kickoff-banner,
+html[data-theme]:not([data-theme="neon"]) .brand-badge {
+  background: var(--bg-elevated) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-diverging-bar.gain {
+  background: var(--neon-emerald) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-diverging-bar.loss {
+  background: var(--neon-magenta) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-risk-pill-btn.selected {
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-risk-pill-btn.risk-low.selected {
+  background: var(--neon-emerald-dim) !important;
+  border-color: var(--neon-emerald) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-risk-pill-btn.risk-medium.selected {
+  background: var(--neon-cyan-dim) !important;
+  border-color: var(--neon-cyan) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-risk-pill-btn.risk-high.selected {
+  background: var(--neon-amber-dim) !important;
+  border-color: var(--neon-amber) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .inv-risk-pill-btn.risk-speculative.selected {
+  background: var(--neon-magenta-dim) !important;
+  border-color: var(--neon-magenta) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .mis-gastos-circle {
+  background: var(--bg-elevated) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .mis-gastos-item.has-activity .mis-gastos-circle,
+html[data-theme]:not([data-theme="neon"]) .mis-gastos-item.selected .mis-gastos-circle {
+  background: var(--neon-cyan-dim) !important;
+  border-color: var(--cat-accent, var(--neon-cyan)) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .calendar-day-cell:not(.empty):hover,
+html[data-theme]:not([data-theme="neon"]) .calendar-month-card:hover,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-option:hover,
+html[data-theme]:not([data-theme="neon"]) .ledger-collapsible-trigger:hover,
+html[data-theme]:not([data-theme="neon"]) .overview-channel-pill:hover,
+html[data-theme]:not([data-theme="neon"]) .sidebar-settings-btn:hover {
+  background: var(--bg-card-hover) !important;
+  border-color: var(--border-cyan) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .calendar-day-cell.is-selected,
+html[data-theme]:not([data-theme="neon"]) .calendar-month-card.selected,
+html[data-theme]:not([data-theme="neon"]) .hogar-dropdown-option.selected {
+  background: var(--neon-cyan-dim) !important;
+  border-color: var(--neon-cyan) !important;
+  box-shadow: none !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .calendar-day-cell.is-today,
+html[data-theme]:not([data-theme="neon"]) .calendar-month-card.today-month {
+  border-color: var(--neon-emerald) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .calendar-day-count {
+  background: var(--neon-cyan-dim) !important;
+  color: var(--neon-cyan) !important;
+}
+
+html[data-theme]:not([data-theme="neon"]) .asian-chip {
+  opacity: 0.72;
+}
+
+/* Ajustes adicionales de contraste para Temas Claros y Mixto */
+html[data-theme-mode="light"] .neon-card,
+html[data-theme-mode="light"] .composer-panel,
+html[data-theme-mode="light"] .ledger-book,
+html[data-theme-mode="mixed"] .workspace-main .neon-card,
+html[data-theme-mode="mixed"] .workspace-main .composer-panel,
+html[data-theme-mode="mixed"] .workspace-main .ledger-book {
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06) !important;
+}
+
+html[data-theme-mode="light"] .neon-input,
+html[data-theme-mode="light"] .neon-select,
+html[data-theme-mode="light"] .neon-textarea,
+html[data-theme-mode="mixed"] .workspace-main .neon-input,
+html[data-theme-mode="mixed"] .workspace-main .neon-select,
+html[data-theme-mode="mixed"] .workspace-main .neon-textarea,
+html[data-theme-mode="mixed"] .modal-panel .neon-input,
+html[data-theme-mode="mixed"] .modal-panel .neon-select {
+  background: var(--bg-input);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: var(--text-primary);
+}
+
+/* Selector desplegable de Tema Visual en TopBar */
+.theme-picker-wrap {
+  position: relative;
+}
+
+.theme-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.theme-trigger-label {
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+}
+
+.theme-popover-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 330px;
+  max-height: 78vh;
+  overflow-y: auto;
+  z-index: 90;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-cyan);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+}
+
+.theme-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+}
+
+.theme-group-block {
+  margin-bottom: 10px;
+}
+
+.theme-group-block:last-child {
+  margin-bottom: 0;
+}
+
+.theme-group-caption {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 2px 6px 5px;
+}
+
+.theme-option-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.theme-option-row:hover {
+  background: var(--bg-elevated);
+}
+
+.theme-option-row.selected {
+  background: var(--neon-cyan-dim);
+  border-color: var(--border-cyan);
+}
+
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.theme-swatch-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.theme-option-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.theme-option-name {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.theme-option-sub {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Brújula Regla 50 / 30 / 20 */
+.budget-rule-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.budget-rule-config-drawer {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-cyan);
+}
+
+.budget-rule-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 0.75fr)) minmax(0, 0.9fr) minmax(0, 1.8fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.budget-rule-custom-grid > * {
+  min-width: 0;
+}
+
+.budget-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.budget-rule-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.budget-rule-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.budget-rule-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.budget-rule-badge.cyan {
+  background: var(--neon-cyan-dim);
+  color: var(--neon-cyan);
+}
+
+.budget-rule-badge.violet {
+  background: var(--neon-violet-dim);
+  color: var(--neon-violet);
+}
+
+.budget-rule-badge.emerald {
+  background: var(--neon-emerald-dim);
+  color: var(--neon-emerald);
+}
+
+.budget-rule-sub {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.budget-rule-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.budget-rule-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.22s;
+}
+
+.budget-rule-progress-fill.cyan {
+  background: var(--neon-cyan);
+}
+
+.budget-rule-progress-fill.violet {
+  background: var(--neon-violet);
+}
+
+.budget-rule-progress-fill.emerald {
+  background: var(--neon-emerald);
+}
+
+.budget-rule-progress-fill.danger {
+  background: var(--neon-magenta);
+}
+
+.budget-rule-metrics-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.budget-rule-future-split {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.budget-rule-mini-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.budget-rule-mini-link:hover {
+  border-color: var(--border-cyan);
+}
+
+.future-rule-mini-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 1120px) {
+  .budget-rule-grid {
+    grid-template-columns: 1fr;
+  }
+  .budget-rule-custom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 
 
 

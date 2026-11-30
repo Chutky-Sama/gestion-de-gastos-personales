@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BudgetRuleAnalytics,
   MonthComputedSummary,
   formatMonthLabel,
   getEffectiveAllocation,
@@ -29,6 +30,7 @@ import {
   getAllHogarCategories,
 } from '../../shared/hogarCategories';
 import {
+  BudgetRuleConfig,
   CustomEnvelope,
   InvestmentDefinition,
   MonthAllocations,
@@ -36,12 +38,14 @@ import {
   SubItem,
 } from '../../shared/types';
 import { formatMoney } from '../utils/format';
+import { BudgetRulePanel } from './BudgetRulePanel';
 import { HOGAR_ICON_OPTIONS, HogarCategoryIcon } from './HogarCategoryIcon';
 
 interface EnvelopesTabProps {
   month: MonthRecord;
   previousMonthKey?: string;
   summary: MonthComputedSummary;
+  budgetRuleAnalytics: BudgetRuleAnalytics;
   investments: InvestmentDefinition[];
   customHogarCategories: HogarCategoryDef[];
   currencySymbol: string;
@@ -55,34 +59,39 @@ interface EnvelopesTabProps {
     allocations: MonthAllocations;
     alsoUpdateCurrentSalary: boolean;
   }) => Promise<void>;
+  onUpdateBudgetRule: (patch: Partial<BudgetRuleConfig>) => Promise<void>;
   onUpdateCustomHogarCategories: (nextCategories: HogarCategoryDef[]) => Promise<void>;
   onBringCarryover: (prevMonthKey: string) => Promise<void>;
   onNavigateInvestments: () => void;
+  onNavigateTab?: (tab: 'goals' | 'investments' | 'debts' | 'reports') => void;
 }
 
 const NEON_PALETTE = [
-  '#00f0ff',
-  '#00ff9d',
-  '#ffb800',
-  '#ff2e88',
-  '#b94eff',
-  '#38bdf8',
-  '#fb923c',
-  '#4ade80',
+  'var(--neon-cyan)',
+  'var(--neon-emerald)',
+  'var(--neon-amber)',
+  'var(--neon-magenta)',
+  'var(--neon-violet)',
+  'var(--neon-orange)',
+  '#6d96b8',
+  '#7d9c75',
 ];
 
 export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
   month,
   previousMonthKey,
   summary,
+  budgetRuleAnalytics,
   investments,
   customHogarCategories,
   currencySymbol,
   currencyCode,
   onSavePlan,
+  onUpdateBudgetRule,
   onUpdateCustomHogarCategories,
   onBringCarryover,
   onNavigateInvestments,
+  onNavigateTab,
 }) => {
   const [salEfStr, setSalEfStr] = useState(String(summary.salaryEfectivo || 0));
   const [salTrStr, setSalTrStr] = useState(String(summary.salaryTransferencia || 0));
@@ -114,7 +123,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
   const [isManageHogarCatsOpen, setIsManageHogarCatsOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('ShoppingCart');
-  const [newCatColor, setNewCatColor] = useState('#00f0ff');
+  const [newCatColor, setNewCatColor] = useState('var(--neon-cyan)');
 
   const [newCustomName, setNewCustomName] = useState('');
   const [newCustomAmount, setNewCustomAmount] = useState('');
@@ -363,6 +372,14 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
 
   return (
     <>
+      <BudgetRulePanel
+        analytics={budgetRuleAnalytics}
+        currencySymbol={currencySymbol}
+        currencyCode={currencyCode}
+        onUpdateRule={onUpdateBudgetRule}
+        onNavigateTab={onNavigateTab}
+      />
+
       <form onSubmit={handleSaveAll}>
         <div className="neon-card card-cyan distribution-panel" style={{ marginBottom: '20px' }}>
           <div
@@ -405,7 +422,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
               gap: '12px',
               padding: '14px',
-              background: 'rgba(8, 12, 23, 0.76)',
+              background: 'var(--bg-elevated)',
               borderRadius: '12px',
               border: '1px solid var(--border-subtle)',
               marginBottom: '16px',
@@ -633,8 +650,8 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               gap: '14px',
               padding: '14px',
               borderRadius: '12px',
-              background: 'rgba(8, 12, 23, 0.85)',
-              border: '1px solid rgba(255, 184, 0, 0.28)',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-subtle)',
               marginBottom: '16px',
               alignItems: 'end',
             }}
@@ -1031,8 +1048,8 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                 style={{
                   padding: '16px',
                   borderRadius: '10px',
-                  background: 'rgba(185, 78, 255, 0.06)',
-                  border: '1px dashed rgba(185, 78, 255, 0.35)',
+                  background: 'var(--neon-violet-dim)',
+                  border: '1px dashed var(--border-subtle)',
                   textAlign: 'center',
                 }}
               >
@@ -1137,7 +1154,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                   padding: '12px 14px',
                   borderRadius: '10px',
                   background: 'var(--neon-magenta-dim)',
-                  border: '1px solid rgba(255, 46, 136, 0.4)',
+                  border: '1px solid var(--neon-magenta)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
@@ -1158,7 +1175,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                   padding: '12px 14px',
                   borderRadius: '10px',
                   background: 'var(--neon-emerald-dim)',
-                  border: '1px solid rgba(0, 255, 157, 0.35)',
+                  border: '1px solid var(--border-subtle)',
                   color: 'var(--neon-emerald)',
                   fontSize: '0.85rem',
                 }}
@@ -1365,7 +1382,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                 type="button"
                 className="btn btn-amber"
                 style={{
-                  background: 'rgba(255, 184, 0, 0.16)',
+                  background: 'var(--neon-amber-dim)',
                   borderColor: 'var(--neon-amber)',
                   color: 'var(--neon-amber)',
                 }}
@@ -1388,7 +1405,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                           alignItems: 'center',
                           padding: '8px 12px',
                           borderRadius: '8px',
-                          background: 'rgba(8, 12, 23, 0.85)',
+                          background: 'var(--bg-elevated)',
                           border: '1px solid var(--border-subtle)',
                         }}
                       >
