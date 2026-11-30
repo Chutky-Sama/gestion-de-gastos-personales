@@ -6,21 +6,41 @@ import { createServer as createViteServer } from 'vite';
 import {
   appendHistoryCore,
   applyAddEntry,
+  applyAddSplitEntry,
   applyAdjustBalance,
+  applyCreateDebt,
+  applyCreateFixedBill,
   applyCreateInvestment,
+  applyCreateQuickPreset,
+  applyCreateSavingsGoal,
+  applyDeleteDebt,
+  applyDeleteDebtEvent,
   applyDeleteEntry,
+  applyDeleteFixedBill,
   applyDeleteInvestment,
+  applyDeleteInvestmentEvent,
+  applyDeleteQuickPreset,
+  applyDeleteSavingsGoal,
+  applyDeleteSavingsGoalEvent,
   applyEnsureMonth,
   applyExecuteCurrencyExchange,
   applyExitDemoReset,
+  applyPayAllPendingFixedBills,
+  applyPayFixedBill,
+  applyRecordDebtEvent,
+  applyRecordInvestmentEvent,
+  applyRecordSavingsGoalEvent,
   applySelectCurrency,
   applyStartOneTimeDemo,
+  applyUpdateDebt,
   applyUpdateEnabledCurrencies,
   applyUpdateEntry,
   applyUpdateExchangeRate,
+  applyUpdateFixedBill,
   applyUpdateInvestment,
   applyUpdateMonthPlan,
   applyUpdateProfile,
+  applyUpdateSavingsGoal,
 } from '../shared/ledgerCore';
 import { AppDatabase, AutoBackupConfig, BackupFileEntry } from '../shared/types';
 import { loadDatabase, saveDatabase } from './store';
@@ -101,8 +121,96 @@ async function startServer() {
     handleMutation(res, (db) => applyUpdateInvestment(db, req.params.id, req.body || {}));
   });
 
+  app.post('/api/investments/:id/events', (req, res) => {
+    handleMutation(res, (db) => applyRecordInvestmentEvent(db, req.params.id, req.body || {}));
+  });
+
+  app.delete('/api/investments/:id/events/:eventId', (req, res) => {
+    handleMutation(res, (db) =>
+      applyDeleteInvestmentEvent(db, req.params.id, req.params.eventId)
+    );
+  });
+
   app.delete('/api/investments/:id', (req, res) => {
     handleMutation(res, (db) => applyDeleteInvestment(db, req.params.id));
+  });
+
+  app.post('/api/debts', (req, res) => {
+    handleMutation(res, (db) => applyCreateDebt(db, req.body || {}));
+  });
+
+  app.put('/api/debts/:id', (req, res) => {
+    handleMutation(res, (db) => applyUpdateDebt(db, req.params.id, req.body || {}));
+  });
+
+  app.post('/api/debts/:id/events', (req, res) => {
+    handleMutation(res, (db) => applyRecordDebtEvent(db, req.params.id, req.body || {}));
+  });
+
+  app.delete('/api/debts/:id/events/:eventId', (req, res) => {
+    handleMutation(res, (db) => applyDeleteDebtEvent(db, req.params.id, req.params.eventId));
+  });
+
+  app.delete('/api/debts/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteDebt(db, req.params.id));
+  });
+
+  app.post('/api/fixed-bills', (req, res) => {
+    handleMutation(res, (db) => applyCreateFixedBill(db, req.body || {}));
+  });
+
+  app.put('/api/fixed-bills/:id', (req, res) => {
+    handleMutation(res, (db) => applyUpdateFixedBill(db, req.params.id, req.body || {}));
+  });
+
+  app.delete('/api/fixed-bills/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteFixedBill(db, req.params.id));
+  });
+
+  app.post('/api/months/:monthKey/fixed-bills/:id/pay', (req, res) => {
+    handleMutation(res, (db) =>
+      applyPayFixedBill(db, req.params.monthKey, req.params.id, req.body || {})
+    );
+  });
+
+  app.post('/api/months/:monthKey/fixed-bills/pay-all', (req, res) => {
+    handleMutation(res, (db) => applyPayAllPendingFixedBills(db, req.params.monthKey));
+  });
+
+  app.post('/api/goals', (req, res) => {
+    handleMutation(res, (db) => applyCreateSavingsGoal(db, req.body || {}));
+  });
+
+  app.put('/api/goals/:id', (req, res) => {
+    handleMutation(res, (db) => applyUpdateSavingsGoal(db, req.params.id, req.body || {}));
+  });
+
+  app.post('/api/goals/:id/events', (req, res) => {
+    handleMutation(res, (db) => applyRecordSavingsGoalEvent(db, req.params.id, req.body || {}));
+  });
+
+  app.delete('/api/goals/:id/events/:eventId', (req, res) => {
+    handleMutation(res, (db) =>
+      applyDeleteSavingsGoalEvent(db, req.params.id, req.params.eventId)
+    );
+  });
+
+  app.delete('/api/goals/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteSavingsGoal(db, req.params.id));
+  });
+
+  app.post('/api/months/:monthKey/entries/split', (req, res) => {
+    handleMutation(res, (db) =>
+      applyAddSplitEntry(db, req.params.monthKey, req.body || {})
+    );
+  });
+
+  app.post('/api/quick-presets', (req, res) => {
+    handleMutation(res, (db) => applyCreateQuickPreset(db, req.body || {}));
+  });
+
+  app.delete('/api/quick-presets/:id', (req, res) => {
+    handleMutation(res, (db) => applyDeleteQuickPreset(db, req.params.id));
   });
 
   app.put('/api/exchange/rate', (req, res) => {

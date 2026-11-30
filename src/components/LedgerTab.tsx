@@ -9,12 +9,16 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronUp,
+  Coins,
+  CreditCard,
   Edit3,
   Home,
   Layers,
   Percent,
   Plus,
   Search,
+  Settings,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -23,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   MonthComputedSummary,
+  formatMonthLabel,
   getTodayDateString,
   round2,
 } from '../../shared/calculations';
@@ -32,12 +37,15 @@ import {
   getAllHogarCategories,
 } from '../../shared/hogarCategories';
 import {
+  DebtDefinition,
   EntryType,
+  FixedBillTemplate,
   InvestmentDefinition,
   KakeiboPillar,
   LedgerEntry,
   MonthRecord,
   PaymentMethod,
+  QuickExpensePreset,
   TransferDirection,
 } from '../../shared/types';
 import {
@@ -47,12 +55,16 @@ import {
   getDivisionColorClass,
   getDivisionLabel,
 } from '../utils/format';
+import { FixedBillsPanel } from './FixedBillsPanel';
 import { HogarCategoryIcon } from './HogarCategoryIcon';
 
 interface LedgerTabProps {
   month: MonthRecord;
   summary: MonthComputedSummary;
   investments: InvestmentDefinition[];
+  debts: DebtDefinition[];
+  fixedBills: FixedBillTemplate[];
+  quickPresets: QuickExpensePreset[];
   customHogarCategories: HogarCategoryDef[];
   selectedDayFilter: string | null;
   onClearDayFilter: () => void;
@@ -70,9 +82,32 @@ interface LedgerTabProps {
     division: string;
     hogarCategoryId?: string;
     investmentId?: string;
+    debtId?: string;
     pillar: KakeiboPillar;
     note?: string;
   }) => Promise<void>;
+  onAddSplitEntry: (payload: {
+    date?: string;
+    type: 'expense' | 'income';
+    efectivoAmount: number;
+    transferenciaAmount: number;
+    concept: string;
+    division?: string;
+    hogarCategoryId?: string;
+    investmentId?: string;
+    debtId?: string;
+    pillar?: KakeiboPillar;
+    note?: string;
+  }) => Promise<void>;
+  onCreateQuickPreset: (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => Promise<void>;
+  onDeleteQuickPreset: (id: string) => Promise<void>;
   onUpdateEntry: (
     entryId: string,
     payload: {
@@ -87,31 +122,59 @@ interface LedgerTabProps {
       division?: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
   ) => Promise<void>;
   onDeleteEntry: (entryId: string) => Promise<void>;
   onSaveReflection: (reflection: MonthRecord['reflection']) => Promise<void>;
-  onOpenAdjustModal: () => void;
-  onNavigateTab: (tab: 'envelopes' | 'investments' | 'reports') => void;
+  onOpenAdjustModal: (channel?: PaymentMethod) => void;
+  onOpenSalaryModal: () => void;
+  onNavigateTab: (tab: 'envelopes' | 'investments' | 'debts' | 'goals' | 'reports') => void;
+  onCreateFixedBill: (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+  }) => Promise<void>;
+  onDeleteFixedBill: (id: string) => Promise<void>;
+  onPayFixedBill: (
+    billId: string,
+    opts?: { amount?: number; paymentMethod?: PaymentMethod }
+  ) => Promise<void>;
+  onPayAllPendingFixedBills: () => Promise<void>;
 }
 
 export const LedgerTab: React.FC<LedgerTabProps> = ({
   month,
   summary,
   investments,
+  debts,
+  fixedBills,
+  quickPresets,
   customHogarCategories,
   selectedDayFilter,
   onClearDayFilter,
   currencySymbol,
   currencyCode,
   onAddEntry,
+  onAddSplitEntry,
+  onCreateQuickPreset,
+  onDeleteQuickPreset,
   onUpdateEntry,
   onDeleteEntry,
   onSaveReflection,
   onOpenAdjustModal,
+  onOpenSalaryModal,
   onNavigateTab,
+  onCreateFixedBill,
+  onDeleteFixedBill,
+  onPayFixedBill,
+  onPayAllPendingFixedBills,
 }) => {
   const allHogarCategories = useMemo(
     () => getAllHogarCategories(customHogarCategories),
@@ -129,6 +192,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
   const [entryMode, setEntryMode] = useState<'expense' | 'income' | 'channel_transfer'>('expense');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [splitEfStr, setSplitEfStr] = useState('');
+  const [splitTrStr, setSplitTrStr] = useState('');
+  const [showPresetForm, setShowPresetForm] = useState(false);
+  const [presetNameStr, setPresetNameStr] = useState('');
+  const [presetAmtStr, setPresetAmtStr] = useState('');
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
   const [transferDirection, setTransferDirection] =
     useState<TransferDirection>('transf_to_cash');
 
@@ -180,10 +250,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   const [isHogarDropdownOpen, setIsHogarDropdownOpen] = useState<boolean>(false);
   const hogarDropdownRef = useRef<HTMLDivElement | null>(null);
   const [investmentId, setInvestmentId] = useState<string>('');
+  const [debtId, setDebtId] = useState<string>('');
   const [pillar, setPillar] = useState<KakeiboPillar>('supervivencia');
   const [date, setDate] = useState<string>(defaultDateForMonth);
   const [note, setNote] = useState<string>('');
   const [showNoteField, setShowNoteField] = useState(false);
+  const [showEnvelopeDetails, setShowEnvelopeDetails] = useState(false);
+  const [showReflectionDrawer, setShowReflectionDrawer] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -204,6 +277,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   const [editDivision, setEditDivision] = useState('');
   const [editHogarCategoryId, setEditHogarCategoryId] = useState('');
   const [editInvestmentId, setEditInvestmentId] = useState('');
+  const [editDebtId, setEditDebtId] = useState('');
   const [editPillar, setEditPillar] = useState<KakeiboPillar>('supervivencia');
   const [editNote, setEditNote] = useState('');
 
@@ -225,6 +299,10 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   }, [month.monthKey, month.reflection]);
 
   const activeInvestments = useMemo(() => investments.filter((i) => i.active), [investments]);
+  const payableDebts = useMemo(
+    () => debts.filter((d) => d.active && d.kind === 'payable'),
+    [debts]
+  );
 
   useEffect(() => {
     if (division === 'inversiones' && !investmentId && activeInvestments.length > 0) {
@@ -326,12 +404,33 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
     return { amt, feeAmt, feePct, netReceived };
   }, [amountStr, transferFeeStr, feeInputMode]);
 
+  const splitTotal = useMemo(() => {
+    const ef = Math.max(0, parseFloat(splitEfStr) || 0);
+    const tr = Math.max(0, parseFloat(splitTrStr) || 0);
+    return round2(ef + tr);
+  }, [splitEfStr, splitTrStr]);
+
+  const handleApplyQuickPreset = (preset: QuickExpensePreset) => {
+    setEntryMode('expense');
+    setIsSplitPayment(false);
+    setPaymentMethod(preset.paymentMethod);
+    setConcept(preset.name);
+    setDivision(preset.division);
+    if (preset.hogarCategoryId) {
+      setHogarCategoryId(preset.hogarCategoryId);
+    }
+    setPillar(preset.pillar);
+    setAmountStr(preset.defaultAmount && preset.defaultAmount > 0 ? String(preset.defaultAmount) : '');
+    setTimeout(() => {
+      amountInputRef.current?.focus();
+    }, 20);
+  };
+
   const handleSubmitEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numeric = parseFloat(amountStr);
-    if (Number.isNaN(numeric) || numeric <= 0) return;
 
     const selectedCat = findHogarCategory(hogarCategoryId, customHogarCategories);
+    const selectedDebt = debts.find((d) => d.id === debtId);
     const defaultConcept =
       entryMode === 'channel_transfer'
         ? transferDirection === 'transf_to_cash'
@@ -339,10 +438,54 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
           : 'Depósito / Paso de Efectivo a Transferencia'
         : entryMode === 'expense' && division === 'hogar' && selectedCat
         ? selectedCat.name
+        : entryMode === 'expense' && division === 'deudas' && selectedDebt
+        ? `Abono: ${selectedDebt.name}`
         : '';
 
     const finalConcept = concept.trim() || defaultConcept;
     if (!finalConcept) return;
+
+    if (entryMode !== 'channel_transfer' && isSplitPayment) {
+      const ef = round2(Math.max(0, parseFloat(splitEfStr) || 0));
+      const tr = round2(Math.max(0, parseFloat(splitTrStr) || 0));
+      if (ef + tr <= 0) return;
+
+      setSubmitting(true);
+      try {
+        await onAddSplitEntry({
+          date,
+          type: entryMode === 'income' ? 'income' : 'expense',
+          efectivoAmount: ef,
+          transferenciaAmount: tr,
+          concept: finalConcept,
+          division: entryMode === 'income' ? 'general' : division,
+          hogarCategoryId:
+            entryMode === 'expense' && division === 'hogar'
+              ? hogarCategoryId || undefined
+              : undefined,
+          investmentId:
+            entryMode === 'expense' && division === 'inversiones'
+              ? investmentId || undefined
+              : undefined,
+          debtId:
+            entryMode === 'expense' && division === 'deudas'
+              ? debtId || undefined
+              : undefined,
+          pillar: entryMode === 'income' ? 'ingreso' : pillar,
+          note: note.trim() || undefined,
+        });
+        setConcept('');
+        setSplitEfStr('');
+        setSplitTrStr('');
+        setNote('');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const numeric = parseFloat(amountStr);
+    if (Number.isNaN(numeric) || numeric <= 0) return;
 
     setSubmitting(true);
     try {
@@ -371,6 +514,10 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
         investmentId:
           entryMode === 'expense' && division === 'inversiones'
             ? investmentId || undefined
+            : undefined,
+        debtId:
+          entryMode === 'expense' && division === 'deudas'
+            ? debtId || undefined
             : undefined,
         pillar:
           entryMode === 'income'
@@ -409,6 +556,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
     setEditDivision(entry.division);
     setEditHogarCategoryId(entry.hogarCategoryId || '');
     setEditInvestmentId(entry.investmentId || '');
+    setEditDebtId(entry.debtId || '');
     setEditPillar(entry.pillar);
     setEditNote(entry.note || '');
   };
@@ -445,6 +593,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
       division: editDivision,
       hogarCategoryId: editDivision === 'hogar' ? editHogarCategoryId || undefined : undefined,
       investmentId: editDivision === 'inversiones' ? editInvestmentId || undefined : undefined,
+      debtId: editDivision === 'deudas' ? editDebtId || undefined : undefined,
       pillar: editPillar,
       note: editNote,
     });
@@ -471,6 +620,11 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
     [investments]
   );
 
+  const debtNameMap = useMemo(
+    () => new Map(debts.map((d) => [d.id, d.name])),
+    [debts]
+  );
+
   const visibleEntries = useMemo(() => {
     const base = orderAsc ? summary.ledgerAscending : summary.ledgerDescending;
     return base.filter((row) => {
@@ -484,11 +638,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const invName = row.investmentId ? invNameMap.get(row.investmentId) || '' : '';
+        const debtName = row.debtId ? debtNameMap.get(row.debtId) || '' : '';
         const catObj = findHogarCategory(row.hogarCategoryId, customHogarCategories);
         return (
           row.concept.toLowerCase().includes(q) ||
           (row.note || '').toLowerCase().includes(q) ||
           invName.toLowerCase().includes(q) ||
+          debtName.toLowerCase().includes(q) ||
           (catObj?.name.toLowerCase().includes(q) ?? false)
         );
       }
@@ -502,6 +658,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
     filterChannel,
     searchQuery,
     invNameMap,
+    debtNameMap,
     customHogarCategories,
   ]);
 
@@ -522,68 +679,285 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   const activeHogarCat = findHogarCategory(hogarCategoryId, customHogarCategories);
 
   return (
-    <div>
-      {/* Live Envelopes Strip */}
-      <div className="envelope-strip">
-        {activeEnvelopeList.map((env) => {
-          const fillClass = env.isOverBudget
-            ? 'fill-magenta'
-            : env.id === 'bolsillo'
-            ? 'fill-emerald'
-            : env.id === 'inversiones'
-            ? 'fill-violet'
-            : env.id === 'hogar'
-            ? 'fill-amber'
-            : 'fill-cyan';
+    <div className="ledger-tab-root">
+      {/* 1. Clean 4-Card Monthly Overview (shown exclusively here on Libro Diario) */}
+      <section className="hero-grid">
+        <div
+          className={`neon-card ${
+            summary.currentGeneralBalance < 0 ? 'card-magenta' : 'card-cyan'
+          }`}
+        >
+          <div className="kpi-header">
+            <span className="kpi-label">Saldo Disponible</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '3px 8px', fontSize: '0.73rem' }}
+              onClick={() => onOpenAdjustModal('efectivo')}
+            >
+              Cuadrar
+            </button>
+          </div>
 
-          return (
-            <div key={env.id} className="envelope-mini-card">
-              <div className="envelope-mini-top">
-                <span>{env.label}</span>
-                <span className="asian-chip">{env.kanji}</span>
+          <div
+            className={`kpi-value ${
+              summary.currentGeneralBalance < 0 ? 'text-magenta' : 'text-cyan'
+            }`}
+            style={{ marginBottom: '8px' }}
+          >
+            {formatMoney(summary.currentGeneralBalance, currencySymbol)}
+          </div>
+
+          <div className="channel-mini-grid">
+            <div
+              className="channel-mini-box"
+              title="Clic para ajustar tu Efectivo"
+              onClick={() => onOpenAdjustModal('efectivo')}
+            >
+              <div className="channel-mini-title text-emerald">
+                <Banknote size={12} /> Efectivo
               </div>
-              <div className="envelope-mini-amounts">
-                <span
-                  className={`envelope-mini-rem ${
-                    env.remaining < 0
-                      ? 'text-magenta'
-                      : env.id === 'bolsillo'
-                      ? 'text-emerald'
-                      : ''
-                  }`}
-                >
-                  {formatMoney(env.remaining, currencySymbol)}
-                </span>
-                <span className="envelope-mini-plan">
-                  de {formatMoney(env.planned, currencySymbol)}
-                </span>
+              <div
+                className={`mono channel-mini-amount ${
+                  summary.currentEfectivoBalance < 0 ? 'text-magenta' : 'text-emerald'
+                }`}
+              >
+                {formatMoney(summary.currentEfectivoBalance, currencySymbol)}
               </div>
-              <div className="progress-track">
-                <div
-                  className={`progress-fill ${fillClass}`}
-                  style={{ width: `${Math.min(100, Math.max(0, env.percentUsed))}%` }}
-                />
-              </div>
-              {env.spent > 0 && (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: '0.69rem',
-                    color: 'var(--text-muted)',
-                  }}
-                  className="mono"
-                >
-                  <span>Efec: {formatMoney(env.spentEfectivo, currencySymbol)}</span>
-                  <span>Transf: {formatMoney(env.spentTransferencia, currencySymbol)}</span>
-                </div>
-              )}
             </div>
-          );
-        })}
-      </div>
 
-      {/* Quick Entry Composer with Parallel Efectivo / Transferencia + % Fee + Mis Gastos Grid */}
+            <div
+              className="channel-mini-box"
+              title="Clic para ajustar tu saldo en Transferencia"
+              onClick={() => onOpenAdjustModal('transferencia')}
+            >
+              <div className="channel-mini-title text-violet">
+                <Smartphone size={12} /> Transf.
+              </div>
+              <div
+                className={`mono channel-mini-amount ${
+                  summary.currentTransferenciaBalance < 0 ? 'text-magenta' : 'text-violet'
+                }`}
+              >
+                {formatMoney(summary.currentTransferenciaBalance, currencySymbol)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Salario y Base del Mes</span>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Configurar salario y monedas"
+              onClick={onOpenSalaryModal}
+            >
+              <Settings size={14} />
+            </button>
+          </div>
+          <div className="kpi-value">{formatMoney(summary.salary, currencySymbol)}</div>
+          <div className="kpi-sub">
+            <span>
+              Efec:{' '}
+              <strong className="mono text-emerald">
+                {formatMoney(summary.salaryEfectivo, currencySymbol)}
+              </strong>
+            </span>
+            <span>
+              Transf:{' '}
+              <strong className="mono text-violet">
+                {formatMoney(summary.salaryTransferencia, currencySymbol)}
+              </strong>
+            </span>
+          </div>
+          <div className="kpi-sub" style={{ marginTop: '4px' }}>
+            <span>
+              Capital del mes:{' '}
+              <strong className="mono text-cyan">
+                {formatMoney(summary.grossAvailableForMonth, currencySymbol)}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="neon-card">
+          <div className="kpi-header">
+            <span className="kpi-label">Presupuesto Asignado</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '2px 8px', fontSize: '0.71rem' }}
+              onClick={() => setShowEnvelopeDetails((v) => !v)}
+            >
+              {showEnvelopeDetails ? 'Ocultar' : 'Detalle'}
+            </button>
+          </div>
+          <div className="kpi-value text-violet" title={formatMoney(summary.committedBudgetTotal, currencySymbol)}>
+            {formatMoney(summary.committedBudgetTotal, currencySymbol)}
+          </div>
+          <div className="kpi-sub">
+            <span>
+              Gastado:{' '}
+              <strong className="mono">
+                {formatMoney(summary.totalOutflowAll, currencySymbol)}
+              </strong>
+            </span>
+            <span>
+              Inversiones:{' '}
+              <strong className="mono text-violet">
+                {formatMoney(summary.envelopes.inversiones.planned, currencySymbol)}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <div
+          className={`neon-card ${
+            summary.budgetDeficit > 0
+              ? 'card-magenta'
+              : summary.pocketMoneyRemaining > 0
+                ? 'card-emerald'
+                : ''
+          }`}
+        >
+          <div className="kpi-header">
+            <span className="kpi-label">
+              <Coins size={14} className="text-emerald" /> Dinero Libre
+            </span>
+          </div>
+          <div
+            className={`kpi-value ${
+              summary.budgetDeficit > 0
+                ? 'text-magenta'
+                : summary.pocketMoneyRemaining > 0
+                  ? 'text-emerald'
+                  : ''
+            }`}
+            title={
+              summary.budgetDeficit > 0
+                ? formatMoney(-summary.budgetDeficit, currencySymbol)
+                : formatMoney(summary.pocketMoneyRemaining, currencySymbol)
+            }
+          >
+            {summary.budgetDeficit > 0
+              ? formatMoney(-summary.budgetDeficit, currencySymbol)
+              : formatMoney(summary.pocketMoneyRemaining, currencySymbol)}
+          </div>
+          <div className="kpi-sub">
+            {summary.budgetDeficit > 0 ? (
+              <span className="text-magenta">Exceso sobre el capital del mes</span>
+            ) : summary.pocketMoneyPlanned > 0 ? (
+              <>
+                <span>
+                  Inicial:{' '}
+                  <strong className="mono">
+                    {formatMoney(summary.pocketMoneyPlanned, currencySymbol)}
+                  </strong>
+                </span>
+                <span>
+                  Usado:{' '}
+                  <strong className="mono">
+                    {formatMoney(summary.pocketMoneySpent, currencySymbol)}
+                  </strong>
+                </span>
+              </>
+            ) : (
+              <span>Sin remanente libre asignado</span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Collapsible Live Envelopes Strip (no longer crowding the screen unless expanded) */}
+      {showEnvelopeDetails && (
+        <div className="envelope-strip">
+          {activeEnvelopeList.map((env) => {
+            const fillClass = env.isOverBudget
+              ? 'fill-magenta'
+              : env.id === 'bolsillo'
+                ? 'fill-emerald'
+                : env.id === 'inversiones'
+                  ? 'fill-violet'
+                  : env.id === 'hogar'
+                    ? 'fill-amber'
+                    : 'fill-cyan';
+
+            return (
+              <div key={env.id} className="envelope-mini-card">
+                <div className="envelope-mini-top">
+                  <span>{env.label}</span>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    {env.percentUsed}%
+                  </span>
+                </div>
+                <div className="envelope-mini-amounts">
+                  <span
+                    className={`envelope-mini-rem ${
+                      env.remaining < 0
+                        ? 'text-magenta'
+                        : env.id === 'bolsillo'
+                          ? 'text-emerald'
+                          : ''
+                    }`}
+                  >
+                    {formatMoney(env.remaining, currencySymbol)}
+                  </span>
+                  <span className="envelope-mini-plan">
+                    de {formatMoney(env.planned, currencySymbol)}
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div
+                    className={`progress-fill ${fillClass}`}
+                    style={{ width: `${Math.min(100, Math.max(0, env.percentUsed))}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Asistente rápido de Inicio de Mes (cuando el mes recién comienza) */}
+      {month.entries.length === 0 && month.salary === 0 && (
+        <div className="month-kickoff-banner">
+          <div>
+            <strong>Asistente de Inicio de Mes ({formatMonthLabel(month.monthKey)})</strong>
+            <span>
+              Tu saldo arrastrado ya está listo ({formatMoney(summary.openingBalance, currencySymbol)}).
+              Configura tu ingreso o presupuesto del mes en 1 clic:
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm btn-emerald" onClick={onOpenSalaryModal}>
+              + Registrar Sueldo del Mes
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => onNavigateTab('envelopes')}
+            >
+              Revisar Presupuesto del Mes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Pagos Fijos del Mes en 1 Clic */}
+      <FixedBillsPanel
+        month={month}
+        fixedBills={fixedBills}
+        budgetedHogarCategories={budgetedHogarOptions.map((o) => o.cat)}
+        currencySymbol={currencySymbol}
+        onCreateFixedBill={onCreateFixedBill}
+        onDeleteFixedBill={onDeleteFixedBill}
+        onPayFixedBill={onPayFixedBill}
+        onPayAllPending={onPayAllPendingFixedBills}
+      />
+
+      {/* Quick Entry Composer */}
       <div className="composer-panel">
         <div className="composer-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -614,24 +988,41 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             </div>
 
             {entryMode !== 'channel_transfer' && (
-              <div className="type-switch" title="Elige si fue en Efectivo o por Transferencia">
+              <div
+                className="type-switch"
+                title="Elige Efectivo, Transferencia o Pago Mixto (ambos en la misma operación)"
+              >
                 <button
                   type="button"
                   className={`type-switch-btn ${
-                    paymentMethod === 'efectivo' ? 'active-income' : ''
+                    !isSplitPayment && paymentMethod === 'efectivo' ? 'active-income' : ''
                   }`}
-                  onClick={() => setPaymentMethod('efectivo')}
+                  onClick={() => {
+                    setIsSplitPayment(false);
+                    setPaymentMethod('efectivo');
+                  }}
                 >
                   <Banknote size={15} /> Efectivo
                 </button>
                 <button
                   type="button"
                   className={`type-switch-btn ${
-                    paymentMethod === 'transferencia' ? 'active-transfer' : ''
+                    !isSplitPayment && paymentMethod === 'transferencia' ? 'active-transfer' : ''
                   }`}
-                  onClick={() => setPaymentMethod('transferencia')}
+                  onClick={() => {
+                    setIsSplitPayment(false);
+                    setPaymentMethod('transferencia');
+                  }}
                 >
                   <Smartphone size={15} /> Transferencia
+                </button>
+                <button
+                  type="button"
+                  className={`type-switch-btn ${isSplitPayment ? 'active-transfer' : ''}`}
+                  onClick={() => setIsSplitPayment(true)}
+                  title="Pagar o cobrar una parte en Efectivo y otra parte por Transferencia"
+                >
+                  <Sparkles size={14} /> Mixto
                 </button>
               </div>
             )}
@@ -645,23 +1036,167 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             </button>
           </div>
 
-          <button type="button" className="btn btn-sm btn-cyan" onClick={onOpenAdjustModal}>
-            <SlidersHorizontal size={14} /> Ajustar Efectivo / Transf.
+          <button
+            type="button"
+            className="btn btn-sm btn-cyan"
+            onClick={() => onOpenAdjustModal()}
+          >
+            <SlidersHorizontal size={14} /> Cuadrar Saldo
           </button>
         </div>
+
+        {/* Fichas Rápidas de Gastos Cotidianos (1 Clic) */}
+        {entryMode === 'expense' && (
+          <div className="quick-presets-strip">
+            <span className="quick-presets-label">
+              <Sparkles size={13} className="text-amber" /> Frecuentes:
+            </span>
+
+            {quickPresets.map((p) => (
+              <div key={p.id} className="quick-preset-chip">
+                <button
+                  type="button"
+                  className="quick-preset-main-btn"
+                  onClick={() => handleApplyQuickPreset(p)}
+                  title={`Rellenar ${p.name} (${
+                    p.paymentMethod === 'transferencia' ? 'Transf.' : 'Efectivo'
+                  })`}
+                >
+                  <span>{p.name}</span>
+                  {p.defaultAmount && p.defaultAmount > 0 ? (
+                    <strong className="mono">
+                      {formatMoney(p.defaultAmount, currencySymbol)}
+                    </strong>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className="quick-preset-del-btn"
+                  title="Quitar ficha rápida"
+                  onClick={() => onDeleteQuickPreset(p.id)}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            ))}
+
+            {!showPresetForm ? (
+              <button
+                type="button"
+                className="quick-preset-add-trigger"
+                onClick={() => {
+                  const selCat = findHogarCategory(hogarCategoryId, customHogarCategories);
+                  setPresetNameStr(concept.trim() || selCat?.name || '');
+                  setPresetAmtStr(amountStr);
+                  setShowPresetForm(true);
+                }}
+              >
+                <Plus size={12} /> Nueva ficha
+              </button>
+            ) : (
+              <div className="quick-preset-inline-form">
+                <input
+                  type="text"
+                  className="neon-input"
+                  style={{ width: '145px', padding: '4px 8px', fontSize: '0.78rem' }}
+                  placeholder="Ej. Pasaje, Pan..."
+                  value={presetNameStr}
+                  onChange={(e) => setPresetNameStr(e.target.value)}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="neon-input mono-input"
+                  style={{ width: '95px', padding: '4px 8px', fontSize: '0.78rem' }}
+                  placeholder="Monto opc."
+                  value={presetAmtStr}
+                  onChange={(e) => setPresetAmtStr(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  style={{ padding: '4px 9px', fontSize: '0.74rem' }}
+                  onClick={async () => {
+                    if (!presetNameStr.trim()) return;
+                    await onCreateQuickPreset({
+                      name: presetNameStr.trim(),
+                      defaultAmount: Math.max(0, parseFloat(presetAmtStr) || 0),
+                      paymentMethod,
+                      division,
+                      hogarCategoryId: division === 'hogar' ? hogarCategoryId : undefined,
+                      pillar,
+                    });
+                    setPresetNameStr('');
+                    setPresetAmtStr('');
+                    setShowPresetForm(false);
+                  }}
+                >
+                  <Check size={12} /> Guardar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                  onClick={() => setShowPresetForm(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Desglose de Pago Mixto (Efectivo + Transferencia a la vez) */}
+        {entryMode !== 'channel_transfer' && isSplitPayment && (
+          <div className="split-payment-box">
+            <div>
+              <label className="field-label" style={{ color: 'var(--neon-emerald)' }}>
+                <Banknote size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                Parte en Efectivo ({currencySymbol})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="neon-input mono-input"
+                placeholder="0.00"
+                value={splitEfStr}
+                onChange={(e) => setSplitEfStr(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="field-label" style={{ color: 'var(--neon-violet)' }}>
+                <Smartphone size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                Parte en Transferencia ({currencySymbol})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="neon-input mono-input"
+                placeholder="0.00"
+                value={splitTrStr}
+                onChange={(e) => setSplitTrStr(e.target.value)}
+              />
+            </div>
+
+            <div className="split-payment-total">
+              <span className="field-label" style={{ marginBottom: '2px' }}>
+                Total de la operación
+              </span>
+              <strong className="mono text-cyan" style={{ fontSize: '1.08rem' }}>
+                {formatMoney(splitTotal, currencySymbol)}
+              </strong>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmitEntry}>
           {entryMode === 'channel_transfer' ? (
             <div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.5fr 1fr 1.25fr 1.4fr 0.95fr auto',
-                  gap: '12px',
-                  alignItems: 'end',
-                }}
-                className="composer-transfer-grid"
-              >
+              <div className="composer-transfer-grid">
                 <div>
                   <label className="field-label">Dirección del cambio</label>
                   <select
@@ -827,7 +1362,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                         color={activeHogarCat.color}
                       />
                     )}
-                    Concepto ({paymentMethod === 'efectivo' ? 'En Efectivo' : 'Por Transferencia'})
+                    Concepto (
+                    {isSplitPayment
+                      ? 'Mixto: Efec + Transf'
+                      : paymentMethod === 'efectivo'
+                        ? 'En Efectivo'
+                        : 'Por Transferencia'}
+                    )
                   </label>
                   <input
                     type="text"
@@ -847,23 +1388,36 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
                 <div>
                   <label className="field-label">
-                    Monto ({currencySymbol} {currencyCode})
+                    {isSplitPayment
+                      ? `Total Mixto (${currencySymbol})`
+                      : `Monto (${currencySymbol})`}
                   </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    className="neon-input mono-input"
-                    placeholder="0.00"
-                    value={amountStr}
-                    onChange={(e) => setAmountStr(e.target.value)}
-                  />
+                  {isSplitPayment ? (
+                    <input
+                      type="text"
+                      readOnly
+                      className="neon-input mono-input"
+                      style={{ color: 'var(--neon-cyan)', fontWeight: 700 }}
+                      value={splitTotal > 0 ? splitTotal.toFixed(2) : '0.00'}
+                    />
+                  ) : (
+                    <input
+                      ref={amountInputRef}
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      className="neon-input mono-input"
+                      placeholder="0.00"
+                      value={amountStr}
+                      onChange={(e) => setAmountStr(e.target.value)}
+                    />
+                  )}
                 </div>
 
                 {entryMode === 'expense' ? (
                   <div>
-                    <label className="field-label">Parte / Sobre</label>
+                    <label className="field-label">Apartado</label>
                     <select
                       className="neon-select"
                       value={division}
@@ -875,13 +1429,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                         <option value="manutenciones">Manutenciones</option>
                       )}
                       <option value="inversiones">Inversiones</option>
-                      <option value="bolsillo">Dinero de Bolsillo</option>
+                      <option value="bolsillo">Dinero Libre</option>
                       {month.allocations.customEnvelopes.map((ce) => (
                         <option key={ce.id} value={ce.id}>
                           {ce.name}
                         </option>
                       ))}
-                      <option value="general">Dinero General (Directo)</option>
+                      <option value="general">Saldo Total (Directo)</option>
                     </select>
                   </div>
                 ) : (
@@ -973,7 +1527,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                           </>
                         ) : (
                           <div className="hogar-dropdown-empty">
-                            Sin categorías específicas asignadas este mes en División en Sobres.
+                            Sin categorías asignadas este mes en Presupuesto.
                           </div>
                         )}
 
@@ -1036,21 +1590,48 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                       </button>
                     )}
                   </div>
+                ) : entryMode === 'expense' && division === 'deudas' ? (
+                  <div>
+                    <label className="field-label">Cuenta de Deuda</label>
+                    {payableDebts.length > 0 ? (
+                      <select
+                        className="neon-select"
+                        value={debtId}
+                        onChange={(e) => setDebtId(e.target.value)}
+                      >
+                        <option value="">Sobre general de Deudas</option>
+                        {payableDebts.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name} ({d.counterparty})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ width: '100%' }}
+                        onClick={() => onNavigateTab('debts')}
+                      >
+                        <CreditCard size={14} /> Gestionar Deudas →
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <div>
-                    <label className="field-label">Pilar Kakeibo</label>
+                    <label className="field-label">Clasificación</label>
                     <select
                       className="neon-select"
                       value={entryMode === 'income' ? 'ingreso' : pillar}
                       disabled={entryMode === 'income'}
                       onChange={(e) => setPillar(e.target.value as KakeiboPillar)}
                     >
-                      <option value="supervivencia">必需 · Necesidad / Supervivencia</option>
-                      <option value="opcional">娯楽 · Gusto / Opcional</option>
-                      <option value="cultura">教養 · Cultura / Salud / Mejora</option>
-                      <option value="patrimonio">資産 · Patrimonio / Deuda</option>
-                      <option value="imprevisto">特別 · Extra / Imprevisto</option>
-                      {entryMode === 'income' && <option value="ingreso">収入 · Entrada</option>}
+                      <option value="supervivencia">Necesidad / Básico</option>
+                      <option value="opcional">Gusto / Opcional</option>
+                      <option value="cultura">Cultura / Salud / Mejora</option>
+                      <option value="patrimonio">Patrimonio / Deuda</option>
+                      <option value="imprevisto">Extra / Imprevisto</option>
+                      {entryMode === 'income' && <option value="ingreso">Entrada de dinero</option>}
                     </select>
                   </div>
                 )}
@@ -1104,17 +1685,17 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               </div>
               {entryMode === 'expense' && (division === 'hogar' || division === 'inversiones') && (
                 <div>
-                  <label className="field-label">Pilar Kakeibo</label>
+                  <label className="field-label">Tipo de Gasto</label>
                   <select
                     className="neon-select"
                     value={pillar}
                     onChange={(e) => setPillar(e.target.value as KakeiboPillar)}
                   >
-                    <option value="supervivencia">必需 · Necesidad / Supervivencia</option>
-                    <option value="opcional">娯楽 · Gusto / Opcional</option>
-                    <option value="cultura">教養 · Cultura / Salud / Mejora</option>
-                    <option value="patrimonio">資産 · Patrimonio / Deuda</option>
-                    <option value="imprevisto">特別 · Extra / Imprevisto</option>
+                    <option value="supervivencia">Necesario</option>
+                    <option value="opcional">Gusto</option>
+                    <option value="cultura">Cultura y Mejora</option>
+                    <option value="patrimonio">Patrimonio y Deuda</option>
+                    <option value="imprevisto">Imprevisto</option>
                   </select>
                 </div>
               )}
@@ -1215,13 +1796,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               value={filterDivision}
               onChange={(e) => setFilterDivision(e.target.value)}
             >
-              <option value="all">Todos los sobres ({month.entries.length})</option>
+              <option value="all">Todos los apartados ({month.entries.length})</option>
               <option value="hogar">Gastos del Hogar</option>
               <option value="deudas">Deudas</option>
               {month.hasManutenciones && <option value="manutenciones">Manutenciones</option>}
               <option value="inversiones">Inversiones</option>
-              <option value="bolsillo">Dinero de Bolsillo</option>
-              <option value="general">Dinero General / Ingresos</option>
+              <option value="bolsillo">Dinero Libre</option>
+              <option value="general">Saldo Total / Ingresos</option>
             </select>
 
             <button
@@ -1241,19 +1822,19 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
               <tr>
                 <th>Fecha</th>
                 <th>Concepto</th>
-                <th>Sobre / Categoría</th>
+                <th>Categoría</th>
                 <th>Vía</th>
                 <th className="num-col">Monto</th>
                 <th className="num-col" style={{ color: 'var(--neon-emerald)' }}>
-                  Saldo Efectivo
+                  Efectivo
                 </th>
                 <th className="num-col" style={{ color: 'var(--neon-violet)' }}>
-                  Saldo Transf.
+                  Transf.
                 </th>
                 <th className="num-col" style={{ color: 'var(--neon-cyan)' }}>
-                  Total General
+                  Total
                 </th>
-                <th style={{ textAlign: 'right' }}>Acciones</th>
+                <th style={{ textAlign: 'right' }} aria-label="Acciones" />
               </tr>
             </thead>
             <tbody>
@@ -1322,6 +1903,8 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                     row.division === 'inversiones' && row.investmentId
                       ? invNameMap.get(row.investmentId)
                       : undefined;
+                  const debtLabel =
+                    row.debtId ? debtNameMap.get(row.debtId) : undefined;
                   const hogarCat =
                     row.division === 'hogar'
                       ? findHogarCategory(row.hogarCategoryId, customHogarCategories)
@@ -1377,9 +1960,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                             flexWrap: 'wrap',
                           }}
                         >
-                          <span className="pillar-badge">
-                            {pillarInfo.asianTag} · {pillarInfo.label}
-                          </span>
+                          <span className="pillar-badge">{pillarInfo.label}</span>
                           {isTraspaso && (row.transferFee || 0) > 0 && (
                             <span
                               className="pillar-badge"
@@ -1402,6 +1983,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                           {getDivisionLabel(row.division, month.allocations.customEnvelopes)}
                           {hogarCat ? ` · ${hogarCat.name}` : ''}
                           {invLabel ? ` → ${invLabel}` : ''}
+                          {debtLabel ? ` → ${debtLabel}` : ''}
                         </span>
                       </td>
                       <td>
@@ -1485,118 +2067,143 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
         </div>
       </div>
 
-      {/* Bottom Kakeibo Weekly Rhythm & Reflection */}
-      <div className="two-col-grid">
-        <div className="neon-card">
-          <div className="kpi-header">
-            <span className="kpi-label">
-              Ritmo Semanal Kakeibo ({currencyCode}) <span className="asian-chip">週間集計</span>
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => onNavigateTab('reports')}
-            >
-              Ver Informes y Gráficos →
-            </button>
-          </div>
+      {/* Collapsible Weekly Rhythm & Monthly Reflection (keeps Libro Diario clean by default) */}
+      <div className="ledger-bottom-collapsible">
+        <button
+          type="button"
+          className="ledger-collapsible-trigger"
+          onClick={() => setShowReflectionDrawer((v) => !v)}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <Sparkles size={15} className="text-violet" />
+            <span>Ritmo Semanal y Reflexión de Cierre del Mes</span>
+            {mood && (
+              <span className="div-badge div-violet" style={{ marginLeft: '4px' }}>
+                Mes {mood}
+              </span>
+            )}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+            {showReflectionDrawer ? 'Ocultar' : 'Desplegar'}
+            {showReflectionDrawer ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </span>
+        </button>
 
-          <div className="weeks-grid">
-            {summary.weeklyBreakdown.map((w) => {
-              const expPct = Math.min(100, Math.round((w.expense / maxWeekExpense) * 100));
-              return (
-                <div key={w.weekNumber} className="week-box">
-                  <div className="week-box-title">{w.label}</div>
-                  <div className="week-box-range">{w.rangeLabel}</div>
-                  <div
-                    style={{ fontSize: '0.75rem', color: 'var(--neon-emerald)' }}
-                    className="mono"
-                  >
-                    +{formatMoney(w.income, currencySymbol)}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      color: w.expense > 0 ? 'var(--neon-magenta)' : 'var(--text-muted)',
-                      margin: '2px 0 8px',
-                    }}
-                    className="mono"
-                  >
-                    -{formatMoney(w.expense, currencySymbol)}
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill fill-magenta" style={{ width: `${expPct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        {showReflectionDrawer && (
+          <div className="two-col-grid" style={{ marginTop: '14px' }}>
+            <div className="neon-card">
+              <div className="kpi-header">
+                <span className="kpi-label">Ritmo Semanal ({currencyCode})</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => onNavigateTab('reports')}
+                >
+                  Ver Informes y Gráficos →
+                </button>
+              </div>
 
-        <div className="neon-card card-violet">
-          <div className="kpi-header">
-            <span className="kpi-label">
-              <Sparkles size={15} className="text-violet" /> Reflexión Mensual Kakeibo{' '}
-              <span className="asian-chip">振り返り</span>
-            </span>
-          </div>
-
-          <form
-            onSubmit={handleSaveReflectionForm}
-            style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
-          >
-            <div>
-              <label className="field-label">Meta de este mes ({currencyCode})</label>
-              <input
-                type="text"
-                className="neon-input"
-                placeholder="Ej. Cuidar el efectivo disponible y cumplir meta de ahorro..."
-                value={howMuchCanISave}
-                onChange={(e) => setHowMuchCanISave(e.target.value)}
-              />
+              <div className="weeks-grid">
+                {summary.weeklyBreakdown.map((w) => {
+                  const expPct = Math.min(100, Math.round((w.expense / maxWeekExpense) * 100));
+                  return (
+                    <div key={w.weekNumber} className="week-box">
+                      <div className="week-box-title">{w.label}</div>
+                      <div className="week-box-range">{w.rangeLabel}</div>
+                      <div
+                        style={{ fontSize: '0.75rem', color: 'var(--neon-emerald)' }}
+                        className="mono"
+                      >
+                        +{formatMoney(w.income, currencySymbol)}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          color: w.expense > 0 ? 'var(--neon-magenta)' : 'var(--text-muted)',
+                          margin: '2px 0 8px',
+                        }}
+                        className="mono"
+                      >
+                        -{formatMoney(w.expense, currencySymbol)}
+                      </div>
+                      <div className="progress-track">
+                        <div className="progress-fill fill-magenta" style={{ width: `${expPct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div>
-              <label className="field-label">¿Qué mejorar el próximo mes?</label>
-              <textarea
-                rows={2}
-                className="neon-textarea"
-                placeholder="Notas sobre tus gastos en efectivo o transferencia..."
-                value={improvementPlan}
-                onChange={(e) => setImprovementPlan(e.target.value)}
-              />
-            </div>
+            <div className="neon-card">
+              <div className="kpi-header">
+                <span className="kpi-label">
+                  <Sparkles size={15} className="text-violet" /> Reflexión del Mes
+                </span>
+              </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <select
-                className="neon-select"
-                style={{ width: 'auto', minWidth: '180px' }}
-                value={mood}
-                onChange={(e) => setMood(e.target.value as MonthRecord['reflection']['mood'])}
+              <form
+                onSubmit={handleSaveReflectionForm}
+                style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
               >
-                <option value="">Estado del mes: Sin calificar</option>
-                <option value="excelente">Estado: Mes Excelente</option>
-                <option value="estable">Estado: Mes Estable</option>
-                <option value="ajustado">Estado: Mes Ajustado</option>
-                <option value="critico">Estado: Mes Crítico</option>
-              </select>
+                <div>
+                  <label className="field-label">Meta de este mes ({currencyCode})</label>
+                  <input
+                    type="text"
+                    className="neon-input"
+                    placeholder="Ej. Cuidar el efectivo disponible y cumplir meta de ahorro..."
+                    value={howMuchCanISave}
+                    onChange={(e) => setHowMuchCanISave(e.target.value)}
+                  />
+                </div>
 
-              <button type="submit" className="btn btn-violet btn-sm" disabled={savingReflection}>
-                <Check size={14} />
-                {savingReflection ? 'Guardando...' : 'Guardar Reflexión'}
-              </button>
+                <div>
+                  <label className="field-label">¿Qué mejorar el próximo mes?</label>
+                  <textarea
+                    rows={2}
+                    className="neon-textarea"
+                    placeholder="Notas sobre tus gastos en efectivo o transferencia..."
+                    value={improvementPlan}
+                    onChange={(e) => setImprovementPlan(e.target.value)}
+                  />
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <select
+                    className="neon-select"
+                    style={{ width: 'auto', minWidth: '180px' }}
+                    value={mood}
+                    onChange={(e) => setMood(e.target.value as MonthRecord['reflection']['mood'])}
+                  >
+                    <option value="">Estado del mes: Sin calificar</option>
+                    <option value="excelente">Estado: Mes Excelente</option>
+                    <option value="estable">Estado: Mes Estable</option>
+                    <option value="ajustado">Estado: Mes Ajustado</option>
+                    <option value="critico">Estado: Mes Crítico</option>
+                  </select>
+
+                  <button
+                    type="submit"
+                    className="btn btn-violet btn-sm"
+                    disabled={savingReflection}
+                  >
+                    <Check size={14} />
+                    {savingReflection ? 'Guardando...' : 'Guardar Reflexión'}
+                  </button>
+                </div>
+              </form>
             </div>
-          </form>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Edit Entry Modal — Improvement #2: does NOT close when clicking outside! */}
@@ -1733,13 +2340,13 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                       <option value="deudas">Deudas</option>
                       <option value="manutenciones">Manutenciones</option>
                       <option value="inversiones">Inversiones</option>
-                      <option value="bolsillo">Dinero de Bolsillo</option>
+                      <option value="bolsillo">Dinero Libre</option>
                       {month.allocations.customEnvelopes.map((ce) => (
                         <option key={ce.id} value={ce.id}>
                           {ce.name}
                         </option>
                       ))}
-                      <option value="general">Dinero General</option>
+                      <option value="general">Saldo Total</option>
                     </select>
                   </div>
 
@@ -1786,19 +2393,35 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                         ))}
                       </select>
                     </div>
+                  ) : editDivision === 'deudas' ? (
+                    <div>
+                      <label className="field-label">Cuenta de Deuda</label>
+                      <select
+                        className="neon-select"
+                        value={editDebtId}
+                        onChange={(e) => setEditDebtId(e.target.value)}
+                      >
+                        <option value="">Sobre general de Deudas</option>
+                        {payableDebts.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name} ({d.counterparty})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   ) : (
                     <div>
-                      <label className="field-label">Pilar Kakeibo</label>
+                      <label className="field-label">Clasificación</label>
                       <select
                         className="neon-select"
                         value={editPillar}
                         onChange={(e) => setEditPillar(e.target.value as KakeiboPillar)}
                       >
-                        <option value="supervivencia">必需 · Necesidad</option>
-                        <option value="opcional">娯楽 · Gusto</option>
-                        <option value="cultura">教養 · Cultura</option>
-                        <option value="patrimonio">資産 · Patrimonio</option>
-                        <option value="imprevisto">特別 · Imprevisto</option>
+                        <option value="supervivencia">Necesidad / Básico</option>
+                        <option value="opcional">Gusto / Opcional</option>
+                        <option value="cultura">Cultura / Mejora</option>
+                        <option value="patrimonio">Patrimonio / Deuda</option>
+                        <option value="imprevisto">Imprevisto</option>
                       </select>
                     </div>
                   )}

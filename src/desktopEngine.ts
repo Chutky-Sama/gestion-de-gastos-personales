@@ -1,33 +1,64 @@
 import {
   appendHistoryCore,
   applyAddEntry,
+  applyAddSplitEntry,
   applyAdjustBalance,
+  applyCreateDebt,
+  applyCreateFixedBill,
   applyCreateInvestment,
+  applyCreateQuickPreset,
+  applyCreateSavingsGoal,
+  applyDeleteDebt,
+  applyDeleteDebtEvent,
   applyDeleteEntry,
+  applyDeleteFixedBill,
   applyDeleteInvestment,
+  applyDeleteInvestmentEvent,
+  applyDeleteQuickPreset,
+  applyDeleteSavingsGoal,
+  applyDeleteSavingsGoalEvent,
   applyEnsureMonth,
   applyExecuteCurrencyExchange,
   applyExitDemoReset,
+  applyPayAllPendingFixedBills,
+  applyPayFixedBill,
+  applyRecordDebtEvent,
+  applyRecordInvestmentEvent,
+  applyRecordSavingsGoalEvent,
   applySelectCurrency,
   applyStartOneTimeDemo,
+  applyUpdateDebt,
   applyUpdateEnabledCurrencies,
   applyUpdateEntry,
   applyUpdateExchangeRate,
+  applyUpdateFixedBill,
   applyUpdateInvestment,
   applyUpdateMonthPlan,
   applyUpdateProfile,
+  applyUpdateSavingsGoal,
   createInitialDatabaseCore,
   normalizeDatabaseCore,
 } from '../shared/ledgerCore';
 import { HogarCategoryDef } from '../shared/hogarCategories';
 import {
   AppDatabase,
+  DebtEventKind,
+  DebtInterestMode,
+  DebtKind,
+  DebtPriority,
   EntryType,
   InvestmentCategory,
+  InvestmentEventKind,
+  InvestmentLiquidity,
+  InvestmentMode,
+  InvestmentProductItem,
+  InvestmentRiskLevel,
   KakeiboPillar,
   MonthAllocations,
   MonthReflection,
   PaymentMethod,
+  SavingsGoalColor,
+  SavingsGoalEventKind,
   TransferDirection,
 } from '../shared/types';
 
@@ -140,6 +171,7 @@ export const desktopEngine = {
       division: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -163,6 +195,7 @@ export const desktopEngine = {
       division?: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -197,6 +230,14 @@ export const desktopEngine = {
     monthlyTarget: number;
     platform?: string;
     notes?: string;
+    investmentMode?: InvestmentMode;
+    products?: Partial<InvestmentProductItem>[];
+    deductInitialPurchaseFromLedger?: boolean;
+    purchasePaymentMethod?: PaymentMethod;
+    riskLevel?: InvestmentRiskLevel;
+    liquidity?: InvestmentLiquidity;
+    expectedRoiPercent?: number;
+    maxAcceptableLossPercent?: number;
     monthKey?: string;
   }) => {
     const db = await loadDesktopDb();
@@ -211,6 +252,13 @@ export const desktopEngine = {
       monthlyTarget?: number;
       platform?: string;
       notes?: string;
+      investmentMode?: InvestmentMode;
+      products?: Partial<InvestmentProductItem>[];
+      riskLevel?: InvestmentRiskLevel;
+      liquidity?: InvestmentLiquidity;
+      expectedRoiPercent?: number;
+      maxAcceptableLossPercent?: number;
+      currentEstimatedValue?: number | null;
       active?: boolean;
       monthKey?: string;
     }
@@ -219,9 +267,217 @@ export const desktopEngine = {
     return saveDesktopDb(applyUpdateInvestment(db, id, payload));
   },
 
+  recordInvestmentEvent: async (
+    id: string,
+    payload: {
+      kind: InvestmentEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      creditToLedger?: boolean;
+      productId?: string;
+      unitsCount?: number;
+      saleCurrency?: string;
+      unitPriceInSaleCurrency?: number;
+      amountInSaleCurrency?: number;
+      exchangeRateUsed?: number;
+      restockUnitCost?: number;
+      restockExtraCost?: number;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyRecordInvestmentEvent(db, id, payload));
+  },
+
+  deleteInvestmentEvent: async (id: string, eventId: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteInvestmentEvent(db, id, eventId));
+  },
+
   deleteInvestment: async (id: string) => {
     const db = await loadDesktopDb();
     return saveDesktopDb(applyDeleteInvestment(db, id));
+  },
+
+  createDebt: async (payload: {
+    kind: DebtKind;
+    name: string;
+    counterparty: string;
+    principalAmount: number;
+    monthlyTarget?: number;
+    dueDate?: string;
+    priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number;
+    fixedInterestAmount?: number;
+    notes?: string;
+    monthKey?: string;
+    syncInitialCashflow?: boolean;
+    paymentMethod?: PaymentMethod;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateDebt(db, payload));
+  },
+
+  updateDebt: async (
+    id: string,
+    payload: {
+      name?: string;
+      counterparty?: string;
+      principalAmount?: number;
+      monthlyTarget?: number;
+      dueDate?: string | null;
+      priority?: DebtPriority;
+      interestMode?: DebtInterestMode;
+      interestRatePercent?: number | null;
+      fixedInterestAmount?: number | null;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyUpdateDebt(db, id, payload));
+  },
+
+  recordDebtEvent: async (
+    id: string,
+    payload: {
+      kind: DebtEventKind;
+      amount: number;
+      interestPortion?: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyRecordDebtEvent(db, id, payload));
+  },
+
+  deleteDebtEvent: async (id: string, eventId: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteDebtEvent(db, id, eventId));
+  },
+
+  deleteDebt: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteDebt(db, id));
+  },
+
+  createFixedBill: async (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+    note?: string;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateFixedBill(db, payload));
+  },
+
+  updateFixedBill: async (
+    id: string,
+    payload: {
+      name?: string;
+      defaultAmount?: number;
+      paymentMethod?: PaymentMethod;
+      division?: string;
+      hogarCategoryId?: string;
+      pillar?: KakeiboPillar;
+      dayOfMonth?: number | null;
+      note?: string;
+      active?: boolean;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyUpdateFixedBill(db, id, payload));
+  },
+
+  deleteFixedBill: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteFixedBill(db, id));
+  },
+
+  payFixedBill: async (
+    monthKey: string,
+    billId: string,
+    opts?: {
+      amount?: number;
+      paymentMethod?: PaymentMethod;
+      date?: string;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyPayFixedBill(db, monthKey, billId, opts));
+  },
+
+  payAllPendingFixedBills: async (monthKey: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyPayAllPendingFixedBills(db, monthKey));
+  },
+
+  createSavingsGoal: async (payload: {
+    name: string;
+    targetAmount: number;
+    targetDate?: string;
+    color?: SavingsGoalColor;
+    notes?: string;
+    initialDeposit?: number;
+    syncInitialToLedger?: boolean;
+    paymentMethod?: PaymentMethod;
+    monthKey?: string;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateSavingsGoal(db, payload));
+  },
+
+  updateSavingsGoal: async (
+    id: string,
+    payload: {
+      name?: string;
+      targetAmount?: number;
+      targetDate?: string | null;
+      color?: SavingsGoalColor;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyUpdateSavingsGoal(db, id, payload));
+  },
+
+  recordSavingsGoalEvent: async (
+    id: string,
+    payload: {
+      kind: SavingsGoalEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyRecordSavingsGoalEvent(db, id, payload));
+  },
+
+  deleteSavingsGoalEvent: async (id: string, eventId: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteSavingsGoalEvent(db, id, eventId));
+  },
+
+  deleteSavingsGoal: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteSavingsGoal(db, id));
   },
 
   updateExchangeRate: async (payload: {
@@ -270,5 +526,42 @@ export const desktopEngine = {
       detail: 'Se importó el registro histórico completo de la libreta.',
     });
     return saveDesktopDb(incoming);
+  },
+
+  addSplitEntry: async (
+    monthKey: string,
+    payload: {
+      date?: string;
+      type: 'expense' | 'income';
+      efectivoAmount: number;
+      transferenciaAmount: number;
+      concept: string;
+      division?: string;
+      hogarCategoryId?: string;
+      investmentId?: string;
+      debtId?: string;
+      pillar?: KakeiboPillar;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyAddSplitEntry(db, monthKey, payload));
+  },
+
+  createQuickPreset: async (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateQuickPreset(db, payload));
+  },
+
+  deleteQuickPreset: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteQuickPreset(db, id));
   },
 };

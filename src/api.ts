@@ -2,12 +2,23 @@ import { HogarCategoryDef } from '../shared/hogarCategories';
 import {
   AppDatabase,
   AutoBackupConfig,
+  DebtEventKind,
+  DebtInterestMode,
+  DebtKind,
+  DebtPriority,
   EntryType,
   InvestmentCategory,
+  InvestmentEventKind,
+  InvestmentLiquidity,
+  InvestmentMode,
+  InvestmentProductItem,
+  InvestmentRiskLevel,
   KakeiboPillar,
   MonthAllocations,
   MonthReflection,
   PaymentMethod,
+  SavingsGoalColor,
+  SavingsGoalEventKind,
   TransferDirection,
 } from '../shared/types';
 import { desktopEngine } from './desktopEngine';
@@ -256,6 +267,7 @@ export const api = {
       division: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -283,6 +295,7 @@ export const api = {
       division?: string;
       hogarCategoryId?: string;
       investmentId?: string;
+      debtId?: string;
       pillar?: KakeiboPillar;
       note?: string;
     }
@@ -328,6 +341,14 @@ export const api = {
     monthlyTarget: number;
     platform?: string;
     notes?: string;
+    investmentMode?: InvestmentMode;
+    products?: Partial<InvestmentProductItem>[];
+    deductInitialPurchaseFromLedger?: boolean;
+    purchasePaymentMethod?: PaymentMethod;
+    riskLevel?: InvestmentRiskLevel;
+    liquidity?: InvestmentLiquidity;
+    expectedRoiPercent?: number;
+    maxAcceptableLossPercent?: number;
     monthKey?: string;
   }) => {
     const info = await getDesktopInfo();
@@ -346,6 +367,13 @@ export const api = {
       monthlyTarget?: number;
       platform?: string;
       notes?: string;
+      investmentMode?: InvestmentMode;
+      products?: Partial<InvestmentProductItem>[];
+      riskLevel?: InvestmentRiskLevel;
+      liquidity?: InvestmentLiquidity;
+      expectedRoiPercent?: number;
+      maxAcceptableLossPercent?: number;
+      currentEstimatedValue?: number | null;
       active?: boolean;
       monthKey?: string;
     }
@@ -358,10 +386,276 @@ export const api = {
     });
   },
 
+  recordInvestmentEvent: async (
+    id: string,
+    payload: {
+      kind: InvestmentEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      creditToLedger?: boolean;
+      productId?: string;
+      unitsCount?: number;
+      saleCurrency?: string;
+      unitPriceInSaleCurrency?: number;
+      amountInSaleCurrency?: number;
+      exchangeRateUsed?: number;
+      restockUnitCost?: number;
+      restockExtraCost?: number;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.recordInvestmentEvent(id, payload);
+    return requestJson<AppDatabase>(`/api/investments/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteInvestmentEvent: async (id: string, eventId: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteInvestmentEvent(id, eventId);
+    return requestJson<AppDatabase>(`/api/investments/${id}/events/${eventId}`, {
+      method: 'DELETE',
+    });
+  },
+
   deleteInvestment: async (id: string) => {
     const info = await getDesktopInfo();
     if (info.isDesktop) return desktopEngine.deleteInvestment(id);
     return requestJson<AppDatabase>(`/api/investments/${id}`, { method: 'DELETE' });
+  },
+
+  createDebt: async (payload: {
+    kind: DebtKind;
+    name: string;
+    counterparty: string;
+    principalAmount: number;
+    monthlyTarget?: number;
+    dueDate?: string;
+    priority?: DebtPriority;
+    interestMode?: DebtInterestMode;
+    interestRatePercent?: number;
+    fixedInterestAmount?: number;
+    notes?: string;
+    monthKey?: string;
+    syncInitialCashflow?: boolean;
+    paymentMethod?: PaymentMethod;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createDebt(payload);
+    return requestJson<AppDatabase>('/api/debts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateDebt: async (
+    id: string,
+    payload: {
+      name?: string;
+      counterparty?: string;
+      principalAmount?: number;
+      monthlyTarget?: number;
+      dueDate?: string | null;
+      priority?: DebtPriority;
+      interestMode?: DebtInterestMode;
+      interestRatePercent?: number | null;
+      fixedInterestAmount?: number | null;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateDebt(id, payload);
+    return requestJson<AppDatabase>(`/api/debts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  recordDebtEvent: async (
+    id: string,
+    payload: {
+      kind: DebtEventKind;
+      amount: number;
+      interestPortion?: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.recordDebtEvent(id, payload);
+    return requestJson<AppDatabase>(`/api/debts/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteDebtEvent: async (id: string, eventId: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteDebtEvent(id, eventId);
+    return requestJson<AppDatabase>(`/api/debts/${id}/events/${eventId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteDebt: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteDebt(id);
+    return requestJson<AppDatabase>(`/api/debts/${id}`, { method: 'DELETE' });
+  },
+
+  createFixedBill: async (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+    note?: string;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createFixedBill(payload);
+    return requestJson<AppDatabase>('/api/fixed-bills', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateFixedBill: async (
+    id: string,
+    payload: {
+      name?: string;
+      defaultAmount?: number;
+      paymentMethod?: PaymentMethod;
+      division?: string;
+      hogarCategoryId?: string;
+      pillar?: KakeiboPillar;
+      dayOfMonth?: number | null;
+      note?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateFixedBill(id, payload);
+    return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteFixedBill: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteFixedBill(id);
+    return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, { method: 'DELETE' });
+  },
+
+  payFixedBill: async (
+    monthKey: string,
+    billId: string,
+    opts?: {
+      amount?: number;
+      paymentMethod?: PaymentMethod;
+      date?: string;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.payFixedBill(monthKey, billId, opts);
+    return requestJson<AppDatabase>(
+      `/api/months/${monthKey}/fixed-bills/${billId}/pay`,
+      {
+        method: 'POST',
+        body: JSON.stringify(opts || {}),
+      }
+    );
+  },
+
+  payAllPendingFixedBills: async (monthKey: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.payAllPendingFixedBills(monthKey);
+    return requestJson<AppDatabase>(`/api/months/${monthKey}/fixed-bills/pay-all`, {
+      method: 'POST',
+    });
+  },
+
+  createSavingsGoal: async (payload: {
+    name: string;
+    targetAmount: number;
+    targetDate?: string;
+    color?: SavingsGoalColor;
+    notes?: string;
+    initialDeposit?: number;
+    syncInitialToLedger?: boolean;
+    paymentMethod?: PaymentMethod;
+    monthKey?: string;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createSavingsGoal(payload);
+    return requestJson<AppDatabase>('/api/goals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSavingsGoal: async (
+    id: string,
+    payload: {
+      name?: string;
+      targetAmount?: number;
+      targetDate?: string | null;
+      color?: SavingsGoalColor;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateSavingsGoal(id, payload);
+    return requestJson<AppDatabase>(`/api/goals/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  recordSavingsGoalEvent: async (
+    id: string,
+    payload: {
+      kind: SavingsGoalEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.recordSavingsGoalEvent(id, payload);
+    return requestJson<AppDatabase>(`/api/goals/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteSavingsGoalEvent: async (id: string, eventId: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteSavingsGoalEvent(id, eventId);
+    return requestJson<AppDatabase>(`/api/goals/${id}/events/${eventId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteSavingsGoal: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteSavingsGoal(id);
+    return requestJson<AppDatabase>(`/api/goals/${id}`, { method: 'DELETE' });
   },
 
   updateExchangeRate: async (payload: {
@@ -419,6 +713,54 @@ export const api = {
     return requestJson<AppDatabase>('/api/import', {
       method: 'POST',
       body: JSON.stringify(backup),
+    });
+  },
+
+  addSplitEntry: async (
+    monthKey: string,
+    payload: {
+      date?: string;
+      type: 'expense' | 'income';
+      efectivoAmount: number;
+      transferenciaAmount: number;
+      concept: string;
+      division?: string;
+      hogarCategoryId?: string;
+      investmentId?: string;
+      debtId?: string;
+      pillar?: KakeiboPillar;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.addSplitEntry(monthKey, payload);
+    return requestJson<AppDatabase>(`/api/months/${monthKey}/entries/split`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createQuickPreset: async (payload: {
+    name: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createQuickPreset(payload);
+    return requestJson<AppDatabase>('/api/quick-presets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteQuickPreset: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteQuickPreset(id);
+    return requestJson<AppDatabase>(`/api/quick-presets/${id}`, {
+      method: 'DELETE',
     });
   },
 };

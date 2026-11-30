@@ -8,7 +8,7 @@ Sistema personal de gestión mensual de gastos e inversiones con estética **Cyb
 
 No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
 
-1. Descarga el archivo **`NeonKakeibo.exe`** directamente desde el repositorio (~1.05 MB, todo integrado en un solo ejecutable sin dependencias externas).
+1. Descarga el archivo **`NeonKakeibo.exe`** desde la sección **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)** (o directamente de la raíz del repositorio, ~1.1 MB, todo integrado en un solo ejecutable sin dependencias externas).
 2. Haz **doble clic en `NeonKakeibo.exe`**.
    > **Nota de Windows:** Como es un programa personal creado a medida (sin certificado comercial de Microsoft Store), la primera vez que lo abras puede aparecer el aviso azul *"Windows protegió su PC"*. Solo haz clic en **"Más información"** y luego en **"Ejecutar de todas formas"**.
 3. ¡Listo! Se abrirá en su propia ventana oscura de escritorio. Si ya usabas una versión previa, tus datos anteriores se migran automáticamente sin perder nada.
@@ -35,8 +35,30 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * Cuadrícula circular de íconos rápidos (`Compras`, `Alimentos`, `Teléfono`, `Entretenimiento`, `Educación`, `Belleza`, `Deportes`, `Social`, `Transporte`, `Ropa`, `Auto`, `Bebidas`, `Cigarrillos`, `Electrónica`, `Viajes`, `Salud`, `Mascotas`, `Reparaciones`, `Vivienda`, `Hogar`, `Regalos`, `Donaciones`, `Lotería`, `Snacks`, `Hijos`, `Verduras`, `Frutas`, servicios y botón **`+ Ajustes`** para crear categorías propias) tanto al asignar sobres como al registrar gastos diarios.
 * **Calendario Desplegable Extendido y Selector Multi-Año / Mes:**
   * Navega desde la barra superior abriendo la cuadrícula completa de días del mes (con ingresos/gastos diarios y filtro por día con 1 clic) o el selector de **12 meses y múltiples años**.
-* **Centro de Informes y Gráficos (`Informes y Gráficos` · 100% Offline):**
-  * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)** por categorías del hogar, sobres o pilares Kakeibo; **Curva Diaria de Saldos** (Total, Efectivo y Transferencia); **Barras Verticales Comparativas** (5 semanas y Planificado vs. Real); ** División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
+* **Arquitectura Visual Limpia con Barra Lateral Moderna (`v2.5.0`):**
+  * **Menú Lateral Agrupado por Secciones:** Navegación fija y ordenada en *Operación Mensual* (`Libro Diario`, `Sobres del Mes`), *Compromisos y Patrimonio* (`Deudas y Préstamos`, `Inversiones`) y *Análisis y Herramientas* (`Informes y Gráficos`, `Cambio de Divisas`, `Historial y Respaldo`), eliminando la saturación de tarjetas repetidas entre pestañas.
+  * **Cabecera Contextual con Saldos Vivos:** Consulta y cuadra en 1 clic tu **Efectivo**, **Transferencia** y **Total** desde cualquier sección sin ocupar media pantalla, con estética **Refined Soft Dark** (contraste suave sin destellos agresivos ni etiquetas repetitivas) y paneles secundarios desplegables bajo demanda.
+* **Deudas y Préstamos con Cálculo de Intereses (`v2.6.0` · *Lo que debo / Lo que me deben*):**
+  * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
+  * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
+  * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
+* **Pago Mixto y Fichas Rápidas Cotidianas (`v2.8.0` · `Libro Diario`):**
+  * **Pago Mixto (`Efectivo + Transferencia` a la vez):** Registra en una sola operación compras o cobros pagados una parte en Efectivo y el resto por Transferencia, reflejando ambos canales con precisión matemática.
+  * **Fichas Rápidas de Gastos Frecuentes (`1 clic`):** Guarda accesos directos (*Pasaje, Pan, Merienda, Recarga*) para autorrellenar concepto, apartado, categoría y vía en un toque.
+  * **Avisos Automáticos de Vencimiento al Abrir:** Barra discreta que te avisa si ya llegó la fecha de un Pago Fijo pendiente o si una Deuda / Cobro está próxima a vencer o vencida.
+* **Pagos Fijos del Mes en 1 Clic y Asistente de Inicio de Mes (`v2.7.0`):**
+  * Configura plantillas de compromisos recurrentes (*Electricidad, Internet, Teléfono, Alquiler, Agua*) y págalos individualmente o en lote con **1 clic** cada mes sin volver a escribirlos.
+  * **Asistente de Inicio de Mes:** Detecta meses recién abiertos con el saldo arrastrado listo para registrar salario o ajustar el presupuesto mensual al instante.
+* **Metas de Ahorro / Alcancías con Propósito (`v2.7.0`):**
+  * Crea alcancías separadas por objetivo (*Fondo de Emergencia, Comprar Moto, Viaje, Reparaciones*) con fecha deseada, cálculo automático de ahorro mensual sugerido y vínculo opcional al `Libro Diario`.
+* **Inversiones con Desglose de Compra-Venta Multi-Moneda y Reabastecimiento (`v2.6.0`–`v2.8.0`):**
+  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**, además de botón **`+ Reabastecer`** para comprar nuevos lotes de mercancía sumando stock y recalculando costo ponderado sin perder historial.
+  * **Simulador Instantáneo y Control de Stock:** Calcula al momento el costo real por unidad, margen de ganancia (`$` y `%`), unidades necesarias para recuperar la inversión, stock disponible en vivo, mermas y cobros reales en una o varias monedas con acreditación opcional al `Libro Diario` de la moneda cobrada.
+  * Mantiene también el modo **Ahorro / Capital General** con niveles de riesgo, liquidez, ganancias, retiros y tope de pérdida.
+* **Centro de Informes, Detector de Fugas e Impresión PDF (`v2.7.0` · 100% Offline):**
+  * **Diagnóstico Inteligente de Fugas y Ritmo Diario:** Detecta excesos en comisiones de transferencia, gastos hormiga (*Gusto + Imprevisto*), sobres excedidos, saltos mensuales por categoría y autonomía de saldo en días.
+  * **Imprimir / Guardar PDF del Mes** y **Buscador Global Multi-Mes y Multi-Moneda** en *Historial y Respaldo* para localizar cuánto gastaste o cobraste de cualquier concepto desde el Día 1.
+  * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)**, **Curva Diaria de Saldos**, **Barras Comparativas**, **División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
 * **Ventanas Emergentes Protegidas:** Ningún modal se cierra al hacer clic accidental fuera de él, evitando perder cambios sin guardar.
 * **Monedas de Cuba y Multimoneda en Paralelo (`CUP`, `USD`, `MLC`, `EUR`...)**:
   * Incluye **Peso Cubano (`CUP`)**, **Dólar Estadounidense (`USD`)**, **`MLC`**, **Euro (`EUR`)** y monedas internacionales adicionales.

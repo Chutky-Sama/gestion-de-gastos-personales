@@ -13,14 +13,17 @@ import {
   LogOut,
   Play,
   Power,
+  Search,
   ShieldCheck,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   computeAllTimeInvestmentTotals,
   computeMonthSummary,
   formatMonthLabel,
+  searchGlobalEntries,
 } from '../../shared/calculations';
 import { canExitDemoReset, canStartDemo } from '../../shared/ledgerCore';
 import {
@@ -35,6 +38,7 @@ import {
   exportDatabaseAsJson,
   formatFullDateTime,
   formatMoney,
+  formatShortDate,
 } from '../utils/format';
 
 const WEEKDAY_NAMES: Record<number, string> = {
@@ -51,7 +55,7 @@ interface HistoryTabProps {
   db: AppDatabase;
   activeWorkspace: CurrencyLedgerWorkspace;
   desktopInfo: DesktopInfo;
-  onSelectMonth: (monthKey: string) => void;
+  onSelectMonth: (monthKey: string, currencyCode?: string) => void;
   onLoadDemo: () => Promise<void>;
   onExitDemoReset: () => Promise<void>;
   onImportBackup: (backup: AppDatabase) => Promise<void>;
@@ -113,6 +117,15 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
 
   const demoAvailable = canStartDemo(db);
   const exitDemoAvailable = canExitDemoReset(db);
+
+  // Buscador Global Multi-Mes y Multi-Moneda (Bloque 2)
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [globalCurrFilter, setGlobalCurrFilter] = useState<string>('ALL');
+
+  const globalSearch = useMemo(() => {
+    if (!globalQuery.trim()) return null;
+    return searchGlobalEntries(db, globalQuery, globalCurrFilter);
+  }, [db, globalQuery, globalCurrFilter]);
 
   // Scheduled Silent Auto-Backup state
   const [backupCfg, setBackupCfg] = useState<AutoBackupConfig | null>(null);
@@ -204,6 +217,149 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
 
   return (
     <div>
+      {/* Buscador Global Multi-Mes y Multi-Moneda */}
+      <div className="neon-card" style={{ marginBottom: '20px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+            marginBottom: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Search size={17} className="text-cyan" />
+            <h4 style={{ margin: 0, fontSize: '0.98rem' }}>
+              Buscador Global en Todos los Meses
+            </h4>
+          </div>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            Encuentra cuánto gastaste o cobraste de cualquier concepto desde el Día 1
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 260px', position: 'relative' }}>
+            <input
+              type="text"
+              className="neon-input"
+              placeholder="Ej. Arroz, Electricidad, Gasolina, Medicamento, Carlos..."
+              value={globalQuery}
+              onChange={(e) => setGlobalQuery(e.target.value)}
+            />
+            {globalQuery && (
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ position: 'absolute', right: '6px', top: '6px' }}
+                onClick={() => setGlobalQuery('')}
+                title="Limpiar búsqueda"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <select
+            className="neon-select"
+            style={{ width: '175px' }}
+            value={globalCurrFilter}
+            onChange={(e) => setGlobalCurrFilter(e.target.value)}
+          >
+            <option value="ALL">Todas las monedas</option>
+            {db.profile.enabledCurrencies.map((c) => (
+              <option key={c} value={c}>
+                Solo {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {globalSearch && (
+          <div style={{ marginTop: '14px' }}>
+            <div className="merch-cost-summary-strip" style={{ marginBottom: '10px' }}>
+              <span>
+                Resultados encontrados: <strong>{globalSearch.matches.length}</strong>
+              </span>
+              {Object.entries(globalSearch.totalsByCurrency).map(([curr, t]) => {
+                const sym = t.symbol || '$';
+                return (
+                  <span key={curr}>
+                    <strong>{curr}:</strong>{' '}
+                    {t.outflow > 0 && (
+                      <span className="mono text-magenta" style={{ marginRight: '8px' }}>
+                        -{formatMoney(t.outflow, sym)}
+                      </span>
+                    )}
+                    {t.inflow > 0 && (
+                      <span className="mono text-emerald">+{formatMoney(t.inflow, sym)}</span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+
+            {globalSearch.matches.length === 0 ? (
+              <div style={{ fontSize: '0.83rem', color: 'var(--text-muted)', padding: '8px 0' }}>
+                No se encontraron movimientos con "{globalQuery}" en el historial.
+              </div>
+            ) : (
+              <div className="inv-events-list" style={{ maxHeight: '260px', overflowY: 'auto' }}>
+                {globalSearch.matches.slice(0, 60).map((hit) => (
+                  <div
+                    key={`${hit.currencyCode}-${hit.monthKey}-${hit.entry.id}`}
+                    className="inv-event-row"
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>{hit.entry.concept}</strong>
+                        <span className="inv-ev-ledger-chip">
+                          {hit.currencyCode} · {formatMonthLabel(hit.monthKey)}
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {formatShortDate(hit.entry.date)}
+                        </span>
+                      </div>
+                      {hit.entry.note && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                          {hit.entry.note}
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <strong
+                        className={`mono ${
+                          hit.entry.type === 'income' || hit.entry.type === 'adjustment_up'
+                            ? 'text-emerald'
+                            : 'text-magenta'
+                        }`}
+                        style={{ fontSize: '0.86rem' }}
+                      >
+                        {hit.entry.type === 'income' || hit.entry.type === 'adjustment_up'
+                          ? '+'
+                          : '-'}
+                        {formatMoney(hit.entry.amount, hit.currencySymbol)}
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        style={{ padding: '4px 8px', fontSize: '0.73rem' }}
+                        onClick={() => onSelectMonth(hit.monthKey, hit.currencyCode)}
+                      >
+                        Abrir mes
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Day-1 Continuity Banner */}
       <div className="neon-card card-emerald" style={{ marginBottom: '20px' }}>
         <div

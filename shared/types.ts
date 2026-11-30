@@ -48,6 +48,64 @@ export interface SubItem {
   hogarCategoryId?: string;
 }
 
+export type InvestmentRiskLevel = 'bajo' | 'moderado' | 'alto' | 'especulativo';
+
+export type InvestmentLiquidity =
+  | 'inmediata'
+  | 'corto_plazo'
+  | 'mediano_plazo'
+  | 'largo_plazo';
+
+export type InvestmentMode = 'general' | 'merchandise';
+
+export interface InvestmentProductItem {
+  id: string;
+  name: string;                       // Nombre del producto (ej. "Audífonos", "Cajas de Pollo")
+  purchaseCurrency: string;           // Moneda de compra decidida por el usuario ('USD', 'CUP', 'MLC', 'EUR'...)
+  quantityBought: number;             // Cantidad comprada
+  unitLabel?: string;                 // Ej. "uds", "cajas", "lb", "paquetes"
+  unitPurchaseCost: number;           // Costo de compra por unidad (en purchaseCurrency)
+  extraCost: number;                  // Gasto extra del lote: transporte, envío, comisión (en purchaseCurrency)
+  salePricesByCurrency: Record<string, number>; // Precios de venta definidos en 1 o más monedas ({ CUP: 4500, USD: 14 })
+  notes?: string;
+  createdAt: string;
+}
+
+export type InvestmentEventKind =
+  | 'return_payout'     // (+) Ganancia / dividendo cobrado
+  | 'capital_withdraw'  // (+) Recuperación / retiro de capital
+  | 'loss_writeoff'     // (-) Pérdida / merma monetaria
+  | 'valuation_sync'    // (=) Actualización manual del valor actual estimado
+  | 'product_sale'      // (+) Venta de N unidades de un producto (soporta cobro en cualquier moneda)
+  | 'product_shrinkage' // (-) Baja / merma de N unidades (rotura, vencimiento, consumo propio)
+  | 'product_restock';  // (+) Reabastecimiento / compra de nuevo lote de N unidades
+
+export interface InvestmentEventRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string;
+  kind: InvestmentEventKind;
+  amount: number; // Monto equivalente en la moneda de la cartera donde vive la inversión
+  paymentMethod?: PaymentMethod;
+  creditedToLedger?: boolean;
+  linkedCurrencyCode?: string; // Moneda de la libreta donde se registró el asiento real (ej. 'CUP' al vender en CUP)
+  linkedMonthKey?: string;
+  linkedEntryId?: string;
+  // Campos opcionales cuando es venta, merma o recompra de productos (Compra-Venta)
+  productId?: string;
+  unitsCount?: number;
+  saleCurrency?: string;
+  unitPriceInSaleCurrency?: number;
+  amountInSaleCurrency?: number;
+  exchangeRateUsed?: number; // Tasa CUP usada para equivalencia si saleCurrency !== moneda de cartera
+  restockUnitCost?: number;
+  restockExtraCost?: number;
+  prevQuantityBought?: number;
+  prevUnitPurchaseCost?: number;
+  prevExtraCost?: number;
+  note?: string;
+}
+
 export interface InvestmentDefinition {
   id: string;
   name: string;
@@ -57,6 +115,62 @@ export interface InvestmentDefinition {
   notes?: string;
   active: boolean;
   createdAt: string;
+  investmentMode?: InvestmentMode;
+  products?: InvestmentProductItem[];
+  riskLevel?: InvestmentRiskLevel;
+  liquidity?: InvestmentLiquidity;
+  expectedRoiPercent?: number;
+  maxAcceptableLossPercent?: number;
+  currentEstimatedValue?: number; // Si es undefined, usa el valor en libros automático
+  events?: InvestmentEventRecord[];
+}
+
+export type DebtKind = 'payable' | 'receivable'; // payable = Yo debo · receivable = Me deben
+
+export type DebtPriority = 'baja' | 'media' | 'alta' | 'urgente';
+
+export type DebtInterestMode =
+  | 'none'             // Sin intereses (solo capital)
+  | 'fixed_total'      // Recargo fijo total pactado (% o monto fijo $)
+  | 'simple_monthly'   // Interés simple mensual (% cada mes sobre capital pendiente)
+  | 'compound_monthly';// Interés acumulativo / compuesto mensual (% sobre saldo total pendiente)
+
+export type DebtEventKind =
+  | 'payment'         // Abono pagado (en payable) o cobro recibido (en receivable)
+  | 'increase'        // Ampliación de capital prestado
+  | 'interest_charge' // Interés generado / cargado en el período
+  | 'forgiven';       // Descuento o ajuste a la baja del saldo pendiente
+
+export interface DebtEventRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string;
+  kind: DebtEventKind;
+  amount: number;
+  interestPortion?: number; // En 'payment': cuánto del pago cubrió intereses vs. capital
+  paymentMethod?: PaymentMethod;
+  syncedToLedger?: boolean;
+  linkedMonthKey?: string;
+  linkedEntryId?: string;
+  note?: string;
+}
+
+export interface DebtDefinition {
+  id: string;
+  kind: DebtKind;
+  name: string;             // Concepto
+  counterparty: string;     // Persona o entidad
+  principalAmount: number;  // Capital inicial acordado
+  monthlyTarget: number;    // Cuota mensual planeada (0 si es libre)
+  dueDate?: string;         // Fecha límite opcional YYYY-MM-DD
+  priority: DebtPriority;
+  interestMode?: DebtInterestMode;
+  interestRatePercent?: number; // % de interés (en fixed_total, simple_monthly o compound_monthly)
+  fixedInterestAmount?: number; // Monto fijo $ de interés pactado (alternativa o resultado en fixed_total)
+  notes?: string;
+  active: boolean;          // false si fue archivada
+  createdAt: string;
+  events?: DebtEventRecord[];
 }
 
 export interface CustomEnvelope {
@@ -81,8 +195,66 @@ export interface LedgerEntry {
   division: DivisionId;
   hogarCategoryId?: string;              // Categoría visual de Gastos del Hogar (estilo Mis Gastos)
   investmentId?: string;
+  debtId?: string;                       // Vinculación opcional a una deuda o cuenta por cobrar
+  fixedBillId?: string;                  // Vinculación opcional a una plantilla de gasto fijo mensual
+  goalId?: string;                       // Vinculación opcional a una meta / alcancía de ahorro
+  splitGroupId?: string;                 // Vinculación de operación mixta (Efectivo + Transferencia)
   pillar: KakeiboPillar;
   note?: string;
+}
+
+export interface QuickExpensePreset {
+  id: string;
+  name: string;
+  defaultAmount?: number; // 0 o undefined si el monto varía cada vez
+  paymentMethod: PaymentMethod;
+  division: DivisionId;
+  hogarCategoryId?: string;
+  pillar: KakeiboPillar;
+  createdAt: string;
+}
+
+export interface FixedBillTemplate {
+  id: string;
+  name: string;
+  defaultAmount: number;
+  paymentMethod: PaymentMethod;
+  division: DivisionId;
+  hogarCategoryId?: string;
+  pillar: KakeiboPillar;
+  dayOfMonth?: number; // 1..31 opcional
+  note?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type SavingsGoalEventKind = 'deposit' | 'withdraw';
+
+export interface SavingsGoalEvent {
+  id: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string;
+  kind: SavingsGoalEventKind;
+  amount: number;
+  paymentMethod?: PaymentMethod;
+  syncedToLedger?: boolean;
+  linkedMonthKey?: string;
+  linkedEntryId?: string;
+  note?: string;
+}
+
+export type SavingsGoalColor = 'cyan' | 'emerald' | 'violet' | 'amber';
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  targetDate?: string; // YYYY-MM-DD opcional
+  color: SavingsGoalColor;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  events: SavingsGoalEvent[];
 }
 
 export interface LedgerEntryWithBalance extends LedgerEntry {
@@ -136,6 +308,10 @@ export interface CurrencyLedgerWorkspace {
   currentSalaryTransferencia: number;
   hasManutencionesDefault: boolean;
   investments: InvestmentDefinition[];
+  debts: DebtDefinition[];
+  fixedBills?: FixedBillTemplate[];
+  savingsGoals?: SavingsGoal[];
+  quickPresets?: QuickExpensePreset[];
   months: Record<string, MonthRecord>;
 }
 
@@ -150,6 +326,15 @@ export interface HistoricalEvent {
     | 'month_opened'
     | 'investment_created'
     | 'investment_removed'
+    | 'investment_event'
+    | 'debt_created'
+    | 'debt_event'
+    | 'debt_removed'
+    | 'fixed_bill_applied'
+    | 'goal_created'
+    | 'goal_event'
+    | 'goal_removed'
+    | 'split_entry_added'
     | 'balance_adjusted'
     | 'channel_transfer'
     | 'exchange_rate_updated'
@@ -227,6 +412,10 @@ export interface AppDatabase {
   profile: UserProfile;
   // Active currency mirror fields for convenient reading
   investments: InvestmentDefinition[];
+  debts: DebtDefinition[];
+  fixedBills?: FixedBillTemplate[];
+  savingsGoals?: SavingsGoal[];
+  quickPresets?: QuickExpensePreset[];
   months: Record<string, MonthRecord>;
   // Multi-currency parallel workspaces (CUP, USD, MLC, EUR, etc.)
   currencyWorkspaces: Record<string, CurrencyLedgerWorkspace>;
