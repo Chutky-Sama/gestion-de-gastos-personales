@@ -17,6 +17,8 @@ import {
   MonthAllocations,
   MonthReflection,
   PaymentMethod,
+  SavingsGoalColor,
+  SavingsGoalEventKind,
   TransferDirection,
 } from '../shared/types';
 import { desktopEngine } from './desktopEngine';
@@ -505,6 +507,153 @@ export const api = {
     const info = await getDesktopInfo();
     if (info.isDesktop) return desktopEngine.deleteDebt(id);
     return requestJson<AppDatabase>(`/api/debts/${id}`, { method: 'DELETE' });
+  },
+
+  createFixedBill: async (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+    note?: string;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createFixedBill(payload);
+    return requestJson<AppDatabase>('/api/fixed-bills', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateFixedBill: async (
+    id: string,
+    payload: {
+      name?: string;
+      defaultAmount?: number;
+      paymentMethod?: PaymentMethod;
+      division?: string;
+      hogarCategoryId?: string;
+      pillar?: KakeiboPillar;
+      dayOfMonth?: number | null;
+      note?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateFixedBill(id, payload);
+    return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteFixedBill: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteFixedBill(id);
+    return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, { method: 'DELETE' });
+  },
+
+  payFixedBill: async (
+    monthKey: string,
+    billId: string,
+    opts?: {
+      amount?: number;
+      paymentMethod?: PaymentMethod;
+      date?: string;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.payFixedBill(monthKey, billId, opts);
+    return requestJson<AppDatabase>(
+      `/api/months/${monthKey}/fixed-bills/${billId}/pay`,
+      {
+        method: 'POST',
+        body: JSON.stringify(opts || {}),
+      }
+    );
+  },
+
+  payAllPendingFixedBills: async (monthKey: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.payAllPendingFixedBills(monthKey);
+    return requestJson<AppDatabase>(`/api/months/${monthKey}/fixed-bills/pay-all`, {
+      method: 'POST',
+    });
+  },
+
+  createSavingsGoal: async (payload: {
+    name: string;
+    targetAmount: number;
+    targetDate?: string;
+    color?: SavingsGoalColor;
+    notes?: string;
+    initialDeposit?: number;
+    syncInitialToLedger?: boolean;
+    paymentMethod?: PaymentMethod;
+    monthKey?: string;
+  }) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.createSavingsGoal(payload);
+    return requestJson<AppDatabase>('/api/goals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSavingsGoal: async (
+    id: string,
+    payload: {
+      name?: string;
+      targetAmount?: number;
+      targetDate?: string | null;
+      color?: SavingsGoalColor;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.updateSavingsGoal(id, payload);
+    return requestJson<AppDatabase>(`/api/goals/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  recordSavingsGoalEvent: async (
+    id: string,
+    payload: {
+      kind: SavingsGoalEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.recordSavingsGoalEvent(id, payload);
+    return requestJson<AppDatabase>(`/api/goals/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteSavingsGoalEvent: async (id: string, eventId: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteSavingsGoalEvent(id, eventId);
+    return requestJson<AppDatabase>(`/api/goals/${id}/events/${eventId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteSavingsGoal: async (id: string) => {
+    const info = await getDesktopInfo();
+    if (info.isDesktop) return desktopEngine.deleteSavingsGoal(id);
+    return requestJson<AppDatabase>(`/api/goals/${id}`, { method: 'DELETE' });
   },
 
   updateExchangeRate: async (payload: {

@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   PieChart,
+  PiggyBank,
   Plus,
   Settings,
   ShieldCheck,
@@ -47,6 +48,7 @@ import { InvestmentsTab } from './components/InvestmentsTab';
 import { LedgerTab } from './components/LedgerTab';
 import { ReportsTab } from './components/ReportsTab';
 import { SalaryQuickModal } from './components/SalaryQuickModal';
+import { SavingsGoalsTab } from './components/SavingsGoalsTab';
 import { formatMoney } from './utils/format';
 
 export type ActiveTab =
@@ -54,6 +56,7 @@ export type ActiveTab =
   | 'envelopes'
   | 'debts'
   | 'investments'
+  | 'goals'
   | 'reports'
   | 'exchange'
   | 'history';
@@ -61,7 +64,7 @@ export type ActiveTab =
 const VIEW_METADATA: Record<ActiveTab, { title: string; subtitle: string }> = {
   ledger: {
     title: 'Libro Diario',
-    subtitle: 'Saldos disponibles y registro diario de ingresos y gastos',
+    subtitle: 'Saldos disponibles, pagos fijos y registro diario de ingresos y gastos',
   },
   envelopes: {
     title: 'Presupuesto',
@@ -75,9 +78,13 @@ const VIEW_METADATA: Record<ActiveTab, { title: string; subtitle: string }> = {
     title: 'Inversiones',
     subtitle: 'Compra-venta de productos, ahorro, ganancias y stock',
   },
+  goals: {
+    title: 'Metas de Ahorro',
+    subtitle: 'Alcancías con propósito, fecha deseada y ritmo mensual sugerido',
+  },
   reports: {
     title: 'Informes',
-    subtitle: 'Resumen visual de gastos, categorías y exportación',
+    subtitle: 'Diagnóstico de fugas, gráficos e impresión / PDF mensual',
   },
   exchange: {
     title: 'Cambio de Divisas',
@@ -85,7 +92,7 @@ const VIEW_METADATA: Record<ActiveTab, { title: string; subtitle: string }> = {
   },
   history: {
     title: 'Historial y Respaldo',
-    subtitle: 'Copias de seguridad locales, meses anteriores y actividad',
+    subtitle: 'Buscador global multi-mes, copias de seguridad locales y meses anteriores',
   },
 };
 
@@ -259,6 +266,7 @@ export const App: React.FC = () => {
     (debtAnalytics?.activeReceivableCount || 0);
   const overdueDebtsCount = debtAnalytics?.overdueCount || 0;
   const activeInvestmentsCount = activeWorkspace.investments.filter((i) => i.active).length;
+  const activeGoalsCount = (activeWorkspace.savingsGoals || []).filter((g) => g.active).length;
   const currentMeta = VIEW_METADATA[activeTab];
 
   return (
@@ -403,6 +411,20 @@ export const App: React.FC = () => {
                 </span>
                 {activeInvestmentsCount > 0 && (
                   <span className="sidebar-badge">{activeInvestmentsCount}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`sidebar-nav-item ${activeTab === 'goals' ? 'active' : ''}`}
+                onClick={() => handleNavigateTab('goals')}
+              >
+                <span className="sidebar-nav-left">
+                  <PiggyBank size={17} />
+                  <span>Metas de Ahorro</span>
+                </span>
+                {activeGoalsCount > 0 && (
+                  <span className="sidebar-badge">{activeGoalsCount}</span>
                 )}
               </button>
             </div>
@@ -675,6 +697,7 @@ export const App: React.FC = () => {
               summary={summary}
               investments={activeWorkspace.investments}
               debts={activeWorkspace.debts || []}
+              fixedBills={activeWorkspace.fixedBills || []}
               customHogarCategories={customHogarCategories}
               selectedDayFilter={selectedDayFilter}
               onClearDayFilter={() => setSelectedDayFilter(null)}
@@ -706,6 +729,26 @@ export const App: React.FC = () => {
               }}
               onOpenSalaryModal={() => setIsSalaryModalOpen(true)}
               onNavigateTab={(t) => handleNavigateTab(t)}
+              onCreateFixedBill={async (payload) => {
+                const next = await api.createFixedBill(payload);
+                setDb(next);
+                showToast('Pago fijo mensual guardado');
+              }}
+              onDeleteFixedBill={async (id) => {
+                const next = await api.deleteFixedBill(id);
+                setDb(next);
+                showToast('Plantilla de pago fijo eliminada');
+              }}
+              onPayFixedBill={async (billId, opts) => {
+                const next = await api.payFixedBill(activeMonth.monthKey, billId, opts);
+                setDb(next);
+                showToast('Pago fijo registrado en el Libro Diario');
+              }}
+              onPayAllPendingFixedBills={async () => {
+                const next = await api.payAllPendingFixedBills(activeMonth.monthKey);
+                setDb(next);
+                showToast('Todos los pagos fijos pendientes fueron registrados');
+              }}
             />
           )}
 
@@ -888,6 +931,47 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeTab === 'goals' && (
+            <SavingsGoalsTab
+              monthKey={activeMonth.monthKey}
+              currencyCode={currencyCode}
+              currencySymbol={currencySymbol}
+              goals={activeWorkspace.savingsGoals || []}
+              onCreateGoal={async (payload) => {
+                const next = await api.createSavingsGoal({
+                  ...payload,
+                  monthKey: activeMonth.monthKey,
+                });
+                setDb(next);
+                showToast('Alcancía creada');
+              }}
+              onUpdateGoal={async (id, payload) => {
+                const next = await api.updateSavingsGoal(id, payload);
+                setDb(next);
+                showToast('Alcancía actualizada');
+              }}
+              onRecordGoalEvent={async (id, payload) => {
+                const next = await api.recordSavingsGoalEvent(id, payload);
+                setDb(next);
+                showToast(
+                  payload.kind === 'deposit'
+                    ? 'Aporte guardado en la alcancía'
+                    : 'Retiro de alcancía registrado'
+                );
+              }}
+              onDeleteGoalEvent={async (id, eventId) => {
+                const next = await api.deleteSavingsGoalEvent(id, eventId);
+                setDb(next);
+                showToast('Movimiento de alcancía revertido');
+              }}
+              onDeleteGoal={async (id) => {
+                const next = await api.deleteSavingsGoal(id);
+                setDb(next);
+                showToast('Alcancía eliminada / archivada');
+              }}
+            />
+          )}
+
           {activeTab === 'reports' && (
             <ReportsTab
               workspace={activeWorkspace}
@@ -927,9 +1011,13 @@ export const App: React.FC = () => {
               db={db}
               activeWorkspace={activeWorkspace}
               desktopInfo={desktopInfo}
-              onSelectMonth={(mk) => {
+              onSelectMonth={async (mk, targetCurr) => {
                 setSelectedDayFilter(null);
-                handleSelectMonth(mk);
+                if (targetCurr && targetCurr !== currencyCode) {
+                  const switched = await api.selectCurrency(targetCurr);
+                  setDb(switched);
+                }
+                await handleSelectMonth(mk);
                 setActiveTab('ledger');
               }}
               onLoadDemo={async () => {

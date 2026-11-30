@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   MonthComputedSummary,
+  formatMonthLabel,
   getTodayDateString,
   round2,
 } from '../../shared/calculations';
@@ -38,6 +39,7 @@ import {
 import {
   DebtDefinition,
   EntryType,
+  FixedBillTemplate,
   InvestmentDefinition,
   KakeiboPillar,
   LedgerEntry,
@@ -52,6 +54,7 @@ import {
   getDivisionColorClass,
   getDivisionLabel,
 } from '../utils/format';
+import { FixedBillsPanel } from './FixedBillsPanel';
 import { HogarCategoryIcon } from './HogarCategoryIcon';
 
 interface LedgerTabProps {
@@ -59,6 +62,7 @@ interface LedgerTabProps {
   summary: MonthComputedSummary;
   investments: InvestmentDefinition[];
   debts: DebtDefinition[];
+  fixedBills: FixedBillTemplate[];
   customHogarCategories: HogarCategoryDef[];
   selectedDayFilter: string | null;
   onClearDayFilter: () => void;
@@ -103,7 +107,22 @@ interface LedgerTabProps {
   onSaveReflection: (reflection: MonthRecord['reflection']) => Promise<void>;
   onOpenAdjustModal: (channel?: PaymentMethod) => void;
   onOpenSalaryModal: () => void;
-  onNavigateTab: (tab: 'envelopes' | 'investments' | 'debts' | 'reports') => void;
+  onNavigateTab: (tab: 'envelopes' | 'investments' | 'debts' | 'goals' | 'reports') => void;
+  onCreateFixedBill: (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+  }) => Promise<void>;
+  onDeleteFixedBill: (id: string) => Promise<void>;
+  onPayFixedBill: (
+    billId: string,
+    opts?: { amount?: number; paymentMethod?: PaymentMethod }
+  ) => Promise<void>;
+  onPayAllPendingFixedBills: () => Promise<void>;
 }
 
 export const LedgerTab: React.FC<LedgerTabProps> = ({
@@ -111,6 +130,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   summary,
   investments,
   debts,
+  fixedBills,
   customHogarCategories,
   selectedDayFilter,
   onClearDayFilter,
@@ -123,6 +143,10 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
   onOpenAdjustModal,
   onOpenSalaryModal,
   onNavigateTab,
+  onCreateFixedBill,
+  onDeleteFixedBill,
+  onPayFixedBill,
+  onPayAllPendingFixedBills,
 }) => {
   const allHogarCategories = useMemo(
     () => getAllHogarCategories(customHogarCategories),
@@ -795,6 +819,43 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
           })}
         </div>
       )}
+
+      {/* Asistente rápido de Inicio de Mes (cuando el mes recién comienza) */}
+      {month.entries.length === 0 && month.salary === 0 && (
+        <div className="month-kickoff-banner">
+          <div>
+            <strong>Asistente de Inicio de Mes ({formatMonthLabel(month.monthKey)})</strong>
+            <span>
+              Tu saldo arrastrado ya está listo ({formatMoney(summary.openingBalance, currencySymbol)}).
+              Configura tu ingreso o presupuesto del mes en 1 clic:
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm btn-emerald" onClick={onOpenSalaryModal}>
+              + Registrar Sueldo del Mes
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => onNavigateTab('envelopes')}
+            >
+              Revisar Presupuesto del Mes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Pagos Fijos del Mes en 1 Clic */}
+      <FixedBillsPanel
+        month={month}
+        fixedBills={fixedBills}
+        budgetedHogarCategories={budgetedHogarOptions.map((o) => o.cat)}
+        currencySymbol={currencySymbol}
+        onCreateFixedBill={onCreateFixedBill}
+        onDeleteFixedBill={onDeleteFixedBill}
+        onPayFixedBill={onPayFixedBill}
+        onPayAllPending={onPayAllPendingFixedBills}
+      />
 
       {/* Quick Entry Composer */}
       <div className="composer-panel">

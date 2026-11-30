@@ -764,15 +764,15 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                   )}
                 </div>
 
-                {/* Row 1: What you buy, in what currency, quantity, unit cost, extra cost */}
-                <div className="merch-draft-buy-grid">
+                {/* Row 1: Product name, purchase currency, and measurement unit */}
+                <div className="merch-draft-buy-row-top">
                   <div>
                     <label className="field-label">¿Qué compras?</label>
                     <input
                       type="text"
                       required
                       className="neon-input"
-                      placeholder="Ej. Audífonos, Aceite, Perfumes..."
+                      placeholder="Ej. Filetes, Audífonos, Aceite..."
                       value={d.name}
                       onChange={(e) => updateDraftField(setter, d.id, { name: e.target.value })}
                     />
@@ -796,36 +796,41 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                   </div>
 
                   <div>
-                    <label className="field-label">Cantidad</label>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        required
-                        className="neon-input mono-input"
-                        placeholder="0"
-                        value={d.quantityStr}
-                        onChange={(e) =>
-                          updateDraftField(setter, d.id, { quantityStr: e.target.value })
-                        }
-                      />
-                      <select
-                        className="neon-select"
-                        style={{ width: '82px', padding: '8px 6px' }}
-                        value={d.unitLabel}
-                        onChange={(e) =>
-                          updateDraftField(setter, d.id, { unitLabel: e.target.value })
-                        }
-                      >
-                        <option value="uds">uds</option>
-                        <option value="pares">pares</option>
-                        <option value="cajas">cajas</option>
-                        <option value="lb">lb</option>
-                        <option value="kg">kg</option>
-                        <option value="L">L</option>
-                      </select>
-                    </div>
+                    <label className="field-label">Unidad</label>
+                    <select
+                      className="neon-select"
+                      value={d.unitLabel}
+                      onChange={(e) =>
+                        updateDraftField(setter, d.id, { unitLabel: e.target.value })
+                      }
+                    >
+                      <option value="uds">Unidades (uds)</option>
+                      <option value="lb">Libras (lb)</option>
+                      <option value="kg">Kilos (kg)</option>
+                      <option value="pares">Pares</option>
+                      <option value="cajas">Cajas</option>
+                      <option value="L">Litros (L)</option>
+                      <option value="paq">Paquetes</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 2: Wide dedicated inputs for Quantity, Unit Cost, and Extra Cost */}
+                <div className="merch-draft-buy-row-nums">
+                  <div>
+                    <label className="field-label">Cantidad ({d.unitLabel})</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      className="neon-input mono-input"
+                      placeholder="Ej. 10"
+                      value={d.quantityStr}
+                      onChange={(e) =>
+                        updateDraftField(setter, d.id, { quantityStr: e.target.value })
+                      }
+                    />
                   </div>
 
                   <div>
@@ -855,7 +860,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                       step="0.01"
                       min="0"
                       className="neon-input mono-input"
-                      placeholder="Envío / transp."
+                      placeholder="Envío / transporte (0.00)"
                       value={d.extraCostStr}
                       onChange={(e) =>
                         updateDraftField(setter, d.id, { extraCostStr: e.target.value })
@@ -2427,7 +2432,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
       {/* 7. Protected Modal: Edit Investment & Products */}
       {editingInv && (
         <div className="modal-backdrop">
-          <div className="modal-panel" style={{ maxWidth: '720px' }}>
+          <div className="modal-panel" style={{ maxWidth: '780px' }}>
             <div className="modal-header">
               <h3>Editar Inversión</h3>
               <button type="button" className="icon-btn" onClick={() => setEditingInv(null)}>

@@ -2,6 +2,7 @@ import {
   DEFAULT_EXPECTED_ROI_PCT,
   DEFAULT_RISK_DRAWDOWN_PCT,
   computeAllTimeInvestmentTotals,
+  computeFixedBillsStatus,
   computeMonthSummary,
   convertCurrencyAmount,
   formatMonthLabel,
@@ -26,6 +27,7 @@ import {
   DebtPriority,
   EntryType,
   ExchangeControlState,
+  FixedBillTemplate,
   HistoricalEvent,
   InvestmentCategory,
   InvestmentDefinition,
@@ -42,6 +44,10 @@ import {
   MonthRecord,
   MonthReflection,
   PaymentMethod,
+  SavingsGoal,
+  SavingsGoalColor,
+  SavingsGoalEvent,
+  SavingsGoalEventKind,
   TransferDirection,
 } from './types';
 
@@ -113,6 +119,8 @@ export function createEmptyCurrencyWorkspace(code: string): CurrencyLedgerWorksp
     hasManutencionesDefault: false,
     investments: [],
     debts: [],
+    fixedBills: [],
+    savingsGoals: [],
     months: {
       [currentMonth]: createEmptyMonthCore(currentMonth, 0, 0, false),
     },
@@ -226,8 +234,16 @@ export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
   if (!Array.isArray(ws.debts)) {
     ws.debts = [];
   }
+  if (!Array.isArray(ws.fixedBills)) {
+    ws.fixedBills = [];
+  }
+  if (!Array.isArray(ws.savingsGoals)) {
+    ws.savingsGoals = [];
+  }
   db.investments = ws.investments;
   db.debts = ws.debts;
+  db.fixedBills = ws.fixedBills;
+  db.savingsGoals = ws.savingsGoals;
   db.months = ws.months;
   return db;
 }
@@ -336,6 +352,8 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
       if (!ws.currencySymbol) ws.currencySymbol = opt.symbol;
       if (!Array.isArray(ws.investments)) ws.investments = [];
       if (!Array.isArray(ws.debts)) ws.debts = [];
+      if (!Array.isArray(ws.fixedBills)) ws.fixedBills = [];
+      if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
       if (!ws.months || typeof ws.months !== 'object') ws.months = {};
       for (const mk of Object.keys(ws.months)) {
         ws.months[mk] = normalizeMonthRecord(ws.months[mk]);
@@ -2146,6 +2164,67 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         ],
       },
     ],
+    fixedBills: [
+      {
+        id: generateId(),
+        name: 'Electricidad',
+        defaultAmount: 1150,
+        paymentMethod: 'transferencia',
+        division: 'hogar',
+        hogarCategoryId: 'electricidad',
+        pillar: 'supervivencia',
+        dayOfMonth: 5,
+        active: true,
+        createdAt: now,
+      },
+      {
+        id: generateId(),
+        name: 'Recarga Internet / Datos',
+        defaultAmount: 500,
+        paymentMethod: 'transferencia',
+        division: 'hogar',
+        hogarCategoryId: 'telefono',
+        pillar: 'supervivencia',
+        dayOfMonth: 10,
+        active: true,
+        createdAt: now,
+      },
+      {
+        id: generateId(),
+        name: 'Apoyo familiar mensual',
+        defaultAmount: 2000,
+        paymentMethod: 'efectivo',
+        division: 'manutenciones',
+        pillar: 'supervivencia',
+        dayOfMonth: 15,
+        active: true,
+        createdAt: now,
+      },
+    ],
+    savingsGoals: [
+      {
+        id: generateId(),
+        name: 'Fondo de Imprevistos y Salud',
+        targetAmount: 15000,
+        targetDate: `${Number(y) + 1}-03-31`,
+        color: 'emerald',
+        notes: 'Reserva intocable para emergencias del hogar',
+        active: true,
+        createdAt: now,
+        events: [
+          {
+            id: generateId(),
+            date: `${dayPrefix}-02`,
+            createdAt: now,
+            kind: 'deposit',
+            amount: 4500,
+            paymentMethod: 'efectivo',
+            syncedToLedger: false,
+            note: 'Ahorro acumulado inicial',
+          },
+        ],
+      },
+    ],
     months: {
       [monthKey]: {
         monthKey,
@@ -2735,5 +2814,463 @@ export function applyExecuteCurrencyExchange(
   });
 
   lockDemoIfRealMutation(db);
+  return syncActiveWorkspaceMirrors(db);
+}
+
+/* =========================================================================
+   v2.7.0 — Pagos Fijos Mensuales (1 Clic) y Metas / Alcancías de Ahorro
+   ========================================================================= */
+
+export function applyCreateFixedBill(
+  db: AppDatabase,
+  payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+    note?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!payload.name?.trim()) {
+    throw new Error('El nombre del pago fijo es obligatorio.');
+  }
+  const amt = round2(Math.max(0, Number(payload.defaultAmount) || 0));
+  if (amt <= 0) {
+    throw new Error('El monto sugerido debe ser mayor que cero.');
+  }
+
+  lockDemoIfRealMutation(db);
+  if (!Array.isArray(ws.fixedBills)) ws.fixedBills = [];
+
+  const bill: FixedBillTemplate = {
+    id: generateId(),
+    name: payload.name.trim(),
+    defaultAmount: amt,
+    paymentMethod: payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo',
+    division: payload.division || 'hogar',
+    hogarCategoryId:
+      (payload.division || 'hogar') === 'hogar' ? payload.hogarCategoryId || undefined : undefined,
+    pillar: payload.pillar || 'supervivencia',
+    dayOfMonth:
+      payload.dayOfMonth && payload.dayOfMonth >= 1 && payload.dayOfMonth <= 31
+        ? Math.round(payload.dayOfMonth)
+        : undefined,
+    note: payload.note?.trim() || undefined,
+    active: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  ws.fixedBills.push(bill);
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyUpdateFixedBill(
+  db: AppDatabase,
+  id: string,
+  payload: {
+    name?: string;
+    defaultAmount?: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number | null;
+    note?: string;
+    active?: boolean;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.fixedBills)) ws.fixedBills = [];
+  const bill = ws.fixedBills.find((b) => b.id === id);
+  if (!bill) throw new Error('Pago fijo no encontrado.');
+
+  lockDemoIfRealMutation(db);
+
+  if (typeof payload.name === 'string' && payload.name.trim()) bill.name = payload.name.trim();
+  if (payload.defaultAmount !== undefined) {
+    bill.defaultAmount = round2(Math.max(0.01, Number(payload.defaultAmount) || 0));
+  }
+  if (payload.paymentMethod) {
+    bill.paymentMethod = payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+  }
+  if (payload.division) bill.division = payload.division;
+  if (payload.hogarCategoryId !== undefined) {
+    bill.hogarCategoryId = payload.hogarCategoryId || undefined;
+  }
+  if (payload.pillar) bill.pillar = payload.pillar;
+  if (payload.dayOfMonth !== undefined) {
+    if (!payload.dayOfMonth) delete bill.dayOfMonth;
+    else bill.dayOfMonth = Math.min(31, Math.max(1, Math.round(payload.dayOfMonth)));
+  }
+  if (payload.note !== undefined) bill.note = payload.note.trim() || undefined;
+  if (typeof payload.active === 'boolean') bill.active = payload.active;
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteFixedBill(db: AppDatabase, id: string): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.fixedBills)) ws.fixedBills = [];
+  lockDemoIfRealMutation(db);
+  ws.fixedBills = ws.fixedBills.filter((b) => b.id !== id);
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyPayFixedBill(
+  db: AppDatabase,
+  monthKey: string,
+  billId: string,
+  opts?: {
+    amount?: number;
+    paymentMethod?: PaymentMethod;
+    date?: string;
+    note?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.fixedBills)) ws.fixedBills = [];
+  const bill = ws.fixedBills.find((b) => b.id === billId);
+  if (!bill) throw new Error('Pago fijo no encontrado.');
+
+  const month = ensureMonthInWorkspace(ws, monthKey);
+  const amt = round2(
+    Math.max(0.01, Number(opts?.amount !== undefined ? opts.amount : bill.defaultAmount) || 0)
+  );
+  const method: PaymentMethod = opts?.paymentMethod
+    ? opts.paymentMethod
+    : bill.paymentMethod;
+  const today = getTodayDateString();
+  const entryDate =
+    opts?.date && /^\d{4}-\d{2}-\d{2}$/.test(opts.date)
+      ? opts.date
+      : today.startsWith(monthKey)
+        ? today
+        : `${monthKey}-${String(bill.dayOfMonth || 1).padStart(2, '0')}`;
+
+  lockDemoIfRealMutation(db);
+  const nowIso = new Date().toISOString();
+
+  month.entries.push({
+    id: generateId(),
+    monthKey,
+    date: entryDate,
+    createdAt: nowIso,
+    type: 'expense',
+    amount: amt,
+    paymentMethod: method,
+    concept: bill.name,
+    division: bill.division || 'hogar',
+    hogarCategoryId: bill.division === 'hogar' ? bill.hogarCategoryId : undefined,
+    fixedBillId: bill.id,
+    pillar: bill.pillar || 'supervivencia',
+    note: opts?.note?.trim() || bill.note || 'Pago fijo mensual',
+  });
+  month.updatedAt = nowIso;
+
+  appendHistoryCore(db, {
+    monthKey,
+    currencyCode: ws.currencyCode,
+    eventType: 'fixed_bill_applied',
+    title: `Pago fijo aplicado (${ws.currencyCode}): ${bill.name}`,
+    detail: `${method === 'transferencia' ? 'Transferencia' : 'Efectivo'} · -${ws.currencySymbol}${amt.toFixed(2)}`,
+    amount: -amt,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyPayAllPendingFixedBills(
+  db: AppDatabase,
+  monthKey: string
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  const month = ensureMonthInWorkspace(ws, monthKey);
+  const status = computeFixedBillsStatus(ws.fixedBills || [], month);
+  const pending = status.items.filter((i) => !i.isPaid);
+  if (pending.length === 0) {
+    return syncActiveWorkspaceMirrors(db);
+  }
+
+  lockDemoIfRealMutation(db);
+  const nowIso = new Date().toISOString();
+  const today = getTodayDateString();
+  let totalApplied = 0;
+
+  for (const item of pending) {
+    const b = item.bill;
+    const entryDate = today.startsWith(monthKey)
+      ? today
+      : `${monthKey}-${String(b.dayOfMonth || 1).padStart(2, '0')}`;
+    month.entries.push({
+      id: generateId(),
+      monthKey,
+      date: entryDate,
+      createdAt: nowIso,
+      type: 'expense',
+      amount: b.defaultAmount,
+      paymentMethod: b.paymentMethod,
+      concept: b.name,
+      division: b.division || 'hogar',
+      hogarCategoryId: b.division === 'hogar' ? b.hogarCategoryId : undefined,
+      fixedBillId: b.id,
+      pillar: b.pillar || 'supervivencia',
+      note: b.note || 'Pago fijo mensual (lote)',
+    });
+    totalApplied = round2(totalApplied + b.defaultAmount);
+  }
+  month.updatedAt = nowIso;
+
+  appendHistoryCore(db, {
+    monthKey,
+    currencyCode: ws.currencyCode,
+    eventType: 'fixed_bill_applied',
+    title: `${pending.length} pago(s) fijo(s) aplicados en ${monthKey}`,
+    detail: `Total descontado: -${ws.currencySymbol}${totalApplied.toFixed(2)}`,
+    amount: -totalApplied,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyCreateSavingsGoal(
+  db: AppDatabase,
+  payload: {
+    name: string;
+    targetAmount: number;
+    targetDate?: string;
+    color?: SavingsGoalColor;
+    notes?: string;
+    initialDeposit?: number;
+    syncInitialToLedger?: boolean;
+    paymentMethod?: PaymentMethod;
+    monthKey?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!payload.name?.trim()) {
+    throw new Error('El nombre de la meta o alcancía es obligatorio.');
+  }
+  const target = round2(Math.max(0, Number(payload.targetAmount) || 0));
+  if (target <= 0) {
+    throw new Error('El monto objetivo debe ser mayor que cero.');
+  }
+
+  lockDemoIfRealMutation(db);
+  if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
+
+  const nowIso = new Date().toISOString();
+  const goal: SavingsGoal = {
+    id: generateId(),
+    name: payload.name.trim(),
+    targetAmount: target,
+    targetDate:
+      payload.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(payload.targetDate)
+        ? payload.targetDate
+        : undefined,
+    color: payload.color || 'emerald',
+    notes: payload.notes?.trim() || undefined,
+    active: true,
+    createdAt: nowIso,
+    events: [],
+  };
+
+  ws.savingsGoals.push(goal);
+
+  const initDep = round2(Math.max(0, Number(payload.initialDeposit) || 0));
+  if (initDep > 0) {
+    applyRecordSavingsGoalEvent(db, goal.id, {
+      kind: 'deposit',
+      amount: initDep,
+      monthKey: payload.monthKey,
+      paymentMethod: payload.paymentMethod,
+      syncToLedger: Boolean(payload.syncInitialToLedger),
+      note: 'Ahorro inicial',
+    });
+  } else {
+    appendHistoryCore(db, {
+      monthKey: payload.monthKey,
+      currencyCode: ws.currencyCode,
+      eventType: 'goal_created',
+      title: `Nueva alcancía (${ws.currencyCode}): ${goal.name}`,
+      detail: `Meta: ${ws.currencySymbol}${target.toFixed(2)}`,
+      amount: target,
+    });
+  }
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyUpdateSavingsGoal(
+  db: AppDatabase,
+  id: string,
+  payload: {
+    name?: string;
+    targetAmount?: number;
+    targetDate?: string | null;
+    color?: SavingsGoalColor;
+    notes?: string;
+    active?: boolean;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
+  const goal = ws.savingsGoals.find((g) => g.id === id);
+  if (!goal) throw new Error('Meta no encontrada.');
+
+  lockDemoIfRealMutation(db);
+
+  if (typeof payload.name === 'string' && payload.name.trim()) goal.name = payload.name.trim();
+  if (payload.targetAmount !== undefined) {
+    goal.targetAmount = round2(Math.max(0.01, Number(payload.targetAmount) || 0));
+  }
+  if (payload.targetDate !== undefined) {
+    if (!payload.targetDate) delete goal.targetDate;
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(payload.targetDate)) goal.targetDate = payload.targetDate;
+  }
+  if (payload.color) goal.color = payload.color;
+  if (payload.notes !== undefined) goal.notes = payload.notes.trim() || undefined;
+  if (typeof payload.active === 'boolean') goal.active = payload.active;
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyRecordSavingsGoalEvent(
+  db: AppDatabase,
+  id: string,
+  payload: {
+    kind: SavingsGoalEventKind;
+    amount: number;
+    date?: string;
+    monthKey?: string;
+    paymentMethod?: PaymentMethod;
+    syncToLedger?: boolean;
+    note?: string;
+  }
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
+  const goal = ws.savingsGoals.find((g) => g.id === id);
+  if (!goal) throw new Error('Meta no encontrada.');
+
+  const amt = round2(Math.max(0, Number(payload.amount) || 0));
+  if (amt <= 0) throw new Error('El monto debe ser mayor que cero.');
+
+  lockDemoIfRealMutation(db);
+
+  const nowIso = new Date().toISOString();
+  const dateStr =
+    typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)
+      ? payload.date
+      : getTodayDateString();
+  const targetMk = payload.monthKey || dateStr.slice(0, 7) || getCurrentMonthKey();
+  const method: PaymentMethod =
+    payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+
+  let linkedEntryId: string | undefined;
+  let linkedMonthKey: string | undefined;
+
+  if (payload.syncToLedger) {
+    const mRec = ensureMonthInWorkspace(ws, targetMk);
+    const entry: LedgerEntry = {
+      id: generateId(),
+      monthKey: targetMk,
+      date: dateStr,
+      createdAt: nowIso,
+      type: payload.kind === 'deposit' ? 'expense' : 'income',
+      amount: amt,
+      paymentMethod: method,
+      concept:
+        payload.kind === 'deposit'
+          ? `Apartado en alcancía: ${goal.name}`
+          : `Retiro de alcancía: ${goal.name}`,
+      division: payload.kind === 'deposit' ? 'bolsillo' : 'general',
+      goalId: goal.id,
+      pillar: payload.kind === 'deposit' ? 'patrimonio' : 'ingreso',
+      note: payload.note?.trim() || undefined,
+    };
+    mRec.entries.push(entry);
+    mRec.updatedAt = nowIso;
+    linkedEntryId = entry.id;
+    linkedMonthKey = targetMk;
+  }
+
+  const evRec: SavingsGoalEvent = {
+    id: generateId(),
+    date: dateStr,
+    createdAt: nowIso,
+    kind: payload.kind,
+    amount: amt,
+    paymentMethod: payload.syncToLedger ? method : undefined,
+    syncedToLedger: Boolean(linkedEntryId),
+    linkedMonthKey,
+    linkedEntryId,
+    note: payload.note?.trim() || undefined,
+  };
+
+  if (!Array.isArray(goal.events)) goal.events = [];
+  goal.events.unshift(evRec);
+
+  appendHistoryCore(db, {
+    monthKey: targetMk,
+    currencyCode: ws.currencyCode,
+    eventType: 'goal_event',
+    title:
+      payload.kind === 'deposit'
+        ? `Aporte a alcancía ${goal.name}: +${ws.currencySymbol}${amt.toFixed(2)}`
+        : `Retiro de alcancía ${goal.name}: -${ws.currencySymbol}${amt.toFixed(2)}`,
+    detail: payload.note?.trim() || goal.name,
+    amount: payload.kind === 'deposit' ? amt : -amt,
+  });
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteSavingsGoalEvent(
+  db: AppDatabase,
+  id: string,
+  eventId: string
+): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
+  const goal = ws.savingsGoals.find((g) => g.id === id);
+  if (!goal || !Array.isArray(goal.events)) throw new Error('Evento no encontrado.');
+
+  const ev = goal.events.find((x) => x.id === eventId);
+  if (!ev) throw new Error('Evento no encontrado.');
+
+  lockDemoIfRealMutation(db);
+  goal.events = goal.events.filter((x) => x.id !== eventId);
+
+  if (ev.syncedToLedger && ev.linkedMonthKey && ev.linkedEntryId) {
+    const mRec = ws.months[ev.linkedMonthKey];
+    if (mRec) {
+      mRec.entries = mRec.entries.filter((e) => e.id !== ev.linkedEntryId);
+      mRec.updatedAt = new Date().toISOString();
+    }
+  }
+
+  return syncActiveWorkspaceMirrors(db);
+}
+
+export function applyDeleteSavingsGoal(db: AppDatabase, id: string): AppDatabase {
+  const ws = db.currencyWorkspaces[db.profile.currencyCode];
+  if (!Array.isArray(ws.savingsGoals)) ws.savingsGoals = [];
+  const goal = ws.savingsGoals.find((g) => g.id === id);
+  if (!goal) throw new Error('Meta no encontrada.');
+
+  lockDemoIfRealMutation(db);
+  ws.savingsGoals = ws.savingsGoals.filter((g) => g.id !== id);
+
+  appendHistoryCore(db, {
+    currencyCode: ws.currencyCode,
+    eventType: 'goal_removed',
+    title: `Alcancía eliminada (${ws.currencyCode}): ${goal.name}`,
+    detail: 'Retirada del listado de metas.',
+  });
+
   return syncActiveWorkspaceMirrors(db);
 }

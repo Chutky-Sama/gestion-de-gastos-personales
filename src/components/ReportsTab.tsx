@@ -1,22 +1,29 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Banknote,
+  CheckCircle2,
+  Flame,
   Layers,
   PieChart,
+  Printer,
+  ShieldAlert,
   Smartphone,
   TrendingUp,
 } from 'lucide-react';
 import {
   MonthComputedSummary,
   computeMonthSummary,
+  detectFinancialLeaks,
   formatMonthLabel,
   round2,
 } from '../../shared/calculations';
 import {
   HogarCategoryDef,
   findHogarCategory,
+  getAllHogarCategories,
 } from '../../shared/hogarCategories';
 import {
   CurrencyLedgerWorkspace,
@@ -335,10 +342,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
     return envs;
   }, [summary, month.hasManutenciones]);
 
+  // Detector Inteligente de Fugas de Dinero (Bloque 2)
+  const leakReport = useMemo(() => {
+    const catNames: Record<string, string> = {};
+    for (const c of getAllHogarCategories(customHogarCategories)) {
+      catNames[c.id] = c.name;
+    }
+    return detectFinancialLeaks(workspace, month.monthKey, catNames);
+  }, [workspace, month.monthKey, customHogarCategories]);
+
   return (
-    <div>
+    <div className="reports-printable-area">
       {/* Top Filter & Control Header */}
-      <div className="neon-card card-cyan" style={{ marginBottom: '20px' }}>
+      <div className="neon-card card-cyan no-print-border" style={{ marginBottom: '16px' }}>
         <div
           style={{
             display: 'flex',
@@ -358,14 +374,17 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 gap: '8px',
               }}
             >
-              <PieChart size={18} className="text-cyan" /> Periodo y Canal de Análisis
+              <PieChart size={18} className="text-cyan" /> Periodo y Canal de Análisis ({code})
             </h3>
             <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-secondary)' }}>
               Filtra los gráficos por mes o desde el primer día.
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div
+            className="no-print"
+            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}
+          >
             <div className="type-switch">
               <button
                 type="button"
@@ -410,8 +429,120 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 Transf.
               </button>
             </div>
+
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => window.print()}
+              title="Imprimir o guardar como PDF este informe mensual"
+            >
+              <Printer size={15} /> Imprimir / Guardar PDF
+            </button>
           </div>
         </div>
+      </div>
+
+      {/* Detector Inteligente de Fugas y Ritmo Diario */}
+      <div className="neon-card" style={{ marginBottom: '20px' }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+            marginBottom: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Flame size={17} className="text-amber" />
+            <h4 style={{ margin: 0, fontSize: '0.96rem' }}>
+              Diagnóstico de Fugas y Ritmo de Gasto ({formatMonthLabel(month.monthKey)})
+            </h4>
+          </div>
+
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+            <span>
+              Gasto diario promedio:{' '}
+              <strong className="mono text-amber">
+                {formatMoney(leakReport.dailyBurnRate, symbol)}/día
+              </strong>
+            </span>
+            {leakReport.estimatedRunwayDays !== null && (
+              <span>
+                Autonomía del saldo actual:{' '}
+                <strong
+                  className={`mono ${
+                    leakReport.estimatedRunwayDays < 10 ? 'text-magenta' : 'text-emerald'
+                  }`}
+                >
+                  ~{leakReport.estimatedRunwayDays} días
+                </strong>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {leakReport.alerts.length === 0 ||
+        (leakReport.alerts.length === 1 && leakReport.alerts[0].severity === 'good') ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '0.84rem',
+              color: 'var(--neon-emerald)',
+            }}
+          >
+            <CheckCircle2 size={16} /> Sin fugas relevantes detectadas este mes. Tus sobres y
+            comisiones están bajo control.
+          </div>
+        ) : (
+          <div className="leak-detector-grid">
+            {leakReport.alerts
+              .filter((a) => a.severity !== 'good')
+              .map((item) => (
+                <div key={item.id} className={`leak-card severity-${item.severity}`}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <strong
+                      style={{
+                        fontSize: '0.84rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      {item.severity === 'high' ? (
+                        <ShieldAlert size={14} className="text-magenta" />
+                      ) : (
+                        <AlertTriangle size={14} className="text-amber" />
+                      )}
+                      {item.title}
+                    </strong>
+                    {item.amount !== undefined && (
+                      <span
+                        className={`mono ${
+                          item.severity === 'high' ? 'text-magenta' : 'text-amber'
+                        }`}
+                        style={{ fontWeight: 700, fontSize: '0.84rem' }}
+                      >
+                        {formatMoney(item.amount, symbol)}
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    style={{
+                      margin: '5px 0 0',
+                      fontSize: '0.78rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {item.detail}
+                  </p>
+                </div>
+              ))}
+          </div>
+        )}
       </div>
 
       {/* Row 1: Interactive Donut Chart + Daily Evolution Area/Line Chart */}

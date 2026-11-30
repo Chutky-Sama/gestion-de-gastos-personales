@@ -3,26 +3,36 @@ import {
   applyAddEntry,
   applyAdjustBalance,
   applyCreateDebt,
+  applyCreateFixedBill,
   applyCreateInvestment,
+  applyCreateSavingsGoal,
   applyDeleteDebt,
   applyDeleteDebtEvent,
   applyDeleteEntry,
+  applyDeleteFixedBill,
   applyDeleteInvestment,
   applyDeleteInvestmentEvent,
+  applyDeleteSavingsGoal,
+  applyDeleteSavingsGoalEvent,
   applyEnsureMonth,
   applyExecuteCurrencyExchange,
   applyExitDemoReset,
+  applyPayAllPendingFixedBills,
+  applyPayFixedBill,
   applyRecordDebtEvent,
   applyRecordInvestmentEvent,
+  applyRecordSavingsGoalEvent,
   applySelectCurrency,
   applyStartOneTimeDemo,
   applyUpdateDebt,
   applyUpdateEnabledCurrencies,
   applyUpdateEntry,
   applyUpdateExchangeRate,
+  applyUpdateFixedBill,
   applyUpdateInvestment,
   applyUpdateMonthPlan,
   applyUpdateProfile,
+  applyUpdateSavingsGoal,
   createInitialDatabaseCore,
   normalizeDatabaseCore,
 } from '../shared/ledgerCore';
@@ -44,6 +54,8 @@ import {
   MonthAllocations,
   MonthReflection,
   PaymentMethod,
+  SavingsGoalColor,
+  SavingsGoalEventKind,
   TransferDirection,
 } from '../shared/types';
 
@@ -349,6 +361,118 @@ export const desktopEngine = {
   deleteDebt: async (id: string) => {
     const db = await loadDesktopDb();
     return saveDesktopDb(applyDeleteDebt(db, id));
+  },
+
+  createFixedBill: async (payload: {
+    name: string;
+    defaultAmount: number;
+    paymentMethod?: PaymentMethod;
+    division?: string;
+    hogarCategoryId?: string;
+    pillar?: KakeiboPillar;
+    dayOfMonth?: number;
+    note?: string;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateFixedBill(db, payload));
+  },
+
+  updateFixedBill: async (
+    id: string,
+    payload: {
+      name?: string;
+      defaultAmount?: number;
+      paymentMethod?: PaymentMethod;
+      division?: string;
+      hogarCategoryId?: string;
+      pillar?: KakeiboPillar;
+      dayOfMonth?: number | null;
+      note?: string;
+      active?: boolean;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyUpdateFixedBill(db, id, payload));
+  },
+
+  deleteFixedBill: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteFixedBill(db, id));
+  },
+
+  payFixedBill: async (
+    monthKey: string,
+    billId: string,
+    opts?: {
+      amount?: number;
+      paymentMethod?: PaymentMethod;
+      date?: string;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyPayFixedBill(db, monthKey, billId, opts));
+  },
+
+  payAllPendingFixedBills: async (monthKey: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyPayAllPendingFixedBills(db, monthKey));
+  },
+
+  createSavingsGoal: async (payload: {
+    name: string;
+    targetAmount: number;
+    targetDate?: string;
+    color?: SavingsGoalColor;
+    notes?: string;
+    initialDeposit?: number;
+    syncInitialToLedger?: boolean;
+    paymentMethod?: PaymentMethod;
+    monthKey?: string;
+  }) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyCreateSavingsGoal(db, payload));
+  },
+
+  updateSavingsGoal: async (
+    id: string,
+    payload: {
+      name?: string;
+      targetAmount?: number;
+      targetDate?: string | null;
+      color?: SavingsGoalColor;
+      notes?: string;
+      active?: boolean;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyUpdateSavingsGoal(db, id, payload));
+  },
+
+  recordSavingsGoalEvent: async (
+    id: string,
+    payload: {
+      kind: SavingsGoalEventKind;
+      amount: number;
+      date?: string;
+      monthKey?: string;
+      paymentMethod?: PaymentMethod;
+      syncToLedger?: boolean;
+      note?: string;
+    }
+  ) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyRecordSavingsGoalEvent(db, id, payload));
+  },
+
+  deleteSavingsGoalEvent: async (id: string, eventId: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteSavingsGoalEvent(db, id, eventId));
+  },
+
+  deleteSavingsGoal: async (id: string) => {
+    const db = await loadDesktopDb();
+    return saveDesktopDb(applyDeleteSavingsGoal(db, id));
   },
 
   updateExchangeRate: async (payload: {

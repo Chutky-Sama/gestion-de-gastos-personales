@@ -42,12 +42,19 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
   * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
   * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
-* **Inversiones con Desglose de Compra-Venta Multi-Moneda (`v2.6.0`):**
-  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**.
+* **Pagos Fijos del Mes en 1 Clic y Asistente de Inicio de Mes (`v2.7.0`):**
+  * Configura plantillas de compromisos recurrentes (*Electricidad, Internet, Teléfono, Alquiler, Agua*) y págalos individualmente o en lote con **1 clic** cada mes sin volver a escribirlos.
+  * **Asistente de Inicio de Mes:** Detecta meses recién abiertos con el saldo arrastrado listo para registrar salario o ajustar el presupuesto mensual al instante.
+* **Metas de Ahorro / Alcancías con Propósito (`v2.7.0`):**
+  * Crea alcancías separadas por objetivo (*Fondo de Emergencia, Comprar Moto, Viaje, Reparaciones*) con fecha deseada, cálculo automático de ahorro mensual sugerido y vínculo opcional al `Libro Diario`.
+* **Inversiones con Desglose de Compra-Venta Multi-Moneda (`v2.6.0`–`v2.7.0`):**
+  * **Modo Compra-Venta de Productos (`merchandise`):** Registra uno o varios productos indicando qué compras, **en qué moneda decides comprarlo** (`USD`, `CUP`, `MLC`, `EUR`...), cantidad, costo unitario, gastos extra prorrateados (envío/transporte) y **precios de venta previstos en una o múltiples monedas**, con campos numéricos amplios y sin flechas superpuestas.
   * **Simulador Instantáneo y Control de Stock:** Calcula al momento el costo real por unidad, margen de ganancia (`$` y `%`), unidades necesarias para recuperar la inversión, stock disponible en vivo, mermas y cobros reales en una o varias monedas con acreditación opcional al `Libro Diario` de la moneda cobrada.
   * Mantiene también el modo **Ahorro / Capital General** con niveles de riesgo, liquidez, ganancias, retiros y tope de pérdida.
-* **Centro de Informes y Gráficos (`Informes y Gráficos` · 100% Offline):**
-  * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)** por categorías del hogar, sobres o pilares Kakeibo; **Curva Diaria de Saldos** (Total, Efectivo y Transferencia); **Barras Verticales Comparativas** (5 semanas y Planificado vs. Real); ** División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
+* **Centro de Informes, Detector de Fugas e Impresión PDF (`v2.7.0` · 100% Offline):**
+  * **Diagnóstico Inteligente de Fugas y Ritmo Diario:** Detecta excesos en comisiones de transferencia, gastos hormiga (*Gusto + Imprevisto*), sobres excedidos, saltos mensuales por categoría y autonomía de saldo en días.
+  * **Imprimir / Guardar PDF del Mes** y **Buscador Global Multi-Mes y Multi-Moneda** en *Historial y Respaldo* para localizar cuánto gastaste o cobraste de cualquier concepto desde el Día 1.
+  * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)**, **Curva Diaria de Saldos**, **Barras Comparativas**, **División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
 * **Ventanas Emergentes Protegidas:** Ningún modal se cierra al hacer clic accidental fuera de él, evitando perder cambios sin guardar.
 * **Monedas de Cuba y Multimoneda en Paralelo (`CUP`, `USD`, `MLC`, `EUR`...)**:
   * Incluye **Peso Cubano (`CUP`)**, **Dólar Estadounidense (`USD`)**, **`MLC`**, **Euro (`EUR`)** y monedas internacionales adicionales.

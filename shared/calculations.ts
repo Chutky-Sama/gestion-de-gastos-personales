@@ -1,8 +1,10 @@
 import {
   AppDatabase,
+  CurrencyLedgerWorkspace,
   DebtDefinition,
   DebtInterestMode,
   DebtPriority,
+  FixedBillTemplate,
   InvestmentCategory,
   InvestmentDefinition,
   InvestmentLiquidity,
@@ -14,6 +16,7 @@ import {
   ManualCurrencyRate,
   MonthRecord,
   PaymentMethod,
+  SavingsGoal,
 } from './types';
 
 /**
@@ -1525,3 +1528,411 @@ export function daysSinceFirstUse(firstUseDateIso: string): number {
   const diffDays = Math.floor((nowDay - startDay) / (1000 * 60 * 60 * 24));
   return Math.max(1, diffDays + 1);
 }
+
+/* =========================================================================
+   v2.7.0 (Bloque 2) — Pagos Fijos, Metas/Alcancías, Detector de Fugas y Búsqueda Global
+   ========================================================================= */
+
+export interface FixedBillMonthStatus {
+  bill: FixedBillTemplate;
+  isPaid: boolean;
+  paidAmount: number;
+  paidDate?: string;
+  paidEntryId?: string;
+}
+
+export interface FixedBillsSummary {
+  items: FixedBillMonthStatus[];
+  pendingCount: number;
+  paidCount: number;
+  totalPendingAmount: number;
+  totalPaidAmount: number;
+}
+
+export function computeFixedBillsStatus(
+  fixedBills: FixedBillTemplate[] = [],
+  month: MonthRecord | null
+): FixedBillsSummary {
+  const activeBills = fixedBills.filter((b) => b.active);
+  const entries = month?.entries || [];
+
+  const items: FixedBillMonthStatus[] = activeBills.map((bill) => {
+    const normName = bill.name.trim().toLowerCase();
+    const matched = entries.find(
+      (e) =>
+        e.type === 'expense' &&
+        (e.fixedBillId === bill.id ||
+          (normName.length > 0 && e.concept.trim().toLowerCase() === normName))
+    );
+    return {
+      bill,
+      isPaid: Boolean(matched),
+      paidAmount: matched ? round2(matched.amount) : 0,
+      paidDate: matched?.date,
+      paidEntryId: matched?.id,
+    };
+  });
+
+  let pendingCount = 0;
+  let paidCount = 0;
+  let totalPendingAmount = 0;
+  let totalPaidAmount = 0;
+
+  for (const it of items) {
+    if (it.isPaid) {
+      paidCount += 1;
+      totalPaidAmount = round2(totalPaidAmount + it.paidAmount);
+    } else {
+      pendingCount += 1;
+      totalPendingAmount = round2(totalPendingAmount + it.bill.defaultAmount);
+    }
+  }
+
+  return {
+    items,
+    pendingCount,
+    paidCount,
+    totalPendingAmount,
+    totalPaidAmount,
+  };
+}
+
+export interface SavingsGoalComputedMetrics {
+  goal: SavingsGoal;
+  savedAmount: number;
+  remainingAmount: number;
+  progressPercent: number;
+  isCompleted: boolean;
+  daysLeft: number | null;
+  monthsLeft: number | null;
+  suggestedMonthlySave: number;
+}
+
+export interface SavingsGoalsPortfolioSummary {
+  items: SavingsGoalComputedMetrics[];
+  totalSaved: number;
+  totalTarget: number;
+  overallPercent: number;
+  activeCount: number;
+  completedCount: number;
+}
+
+export function computeSavingsGoalsSummary(
+  goals: SavingsGoal[] = []
+): SavingsGoalsPortfolioSummary {
+  const todayStr = getTodayDateString();
+  const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+
+  const items: SavingsGoalComputedMetrics[] = goals.map((goal) => {
+    let saved = 0;
+    for (const ev of goal.events || []) {
+      const amt = Math.max(0, Number(ev.amount) || 0);
+      if (ev.kind === 'deposit') saved = round2(saved + amt);
+      else saved = round2(Math.max(0, saved - amt));
+    }
+
+    const target = round2(Math.max(0.01, Number(goal.targetAmount) || 0));
+    const remainingAmount = round2(Math.max(0, target - saved));
+    const isCompleted = remainingAmount <= 0.009;
+    const progressPercent = Math.min(100, Math.round((saved / target) * 100));
+
+    let daysLeft: number | null = null;
+    let monthsLeft: number | null = null;
+    let suggestedMonthlySave = 0;
+
+    if (goal.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate)) {
+      const targetMs = Date.parse(`${goal.targetDate}T00:00:00Z`);
+      if (Number.isFinite(targetMs)) {
+        daysLeft = Math.round((targetMs - todayMs) / (1000 * 60 * 60 * 24));
+        monthsLeft = Math.max(1, Math.ceil(Math.max(1, daysLeft) / 30));
+        if (!isCompleted) {
+          suggestedMonthlySave = round2(remainingAmount / monthsLeft);
+        }
+      }
+    }
+
+    return {
+      goal,
+      savedAmount: saved,
+      remainingAmount,
+      progressPercent,
+      isCompleted,
+      daysLeft,
+      monthsLeft,
+      suggestedMonthlySave,
+    };
+  });
+
+  let totalSaved = 0;
+  let totalTarget = 0;
+  let activeCount = 0;
+  let completedCount = 0;
+
+  for (const it of items) {
+    if (!it.goal.active) continue;
+    totalSaved = round2(totalSaved + it.savedAmount);
+    totalTarget = round2(totalTarget + it.goal.targetAmount);
+    if (it.isCompleted) completedCount += 1;
+    else activeCount += 1;
+  }
+
+  const overallPercent =
+    totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0;
+
+  return {
+    items,
+    totalSaved,
+    totalTarget,
+    overallPercent,
+    activeCount,
+    completedCount,
+  };
+}
+
+export interface LeakAlertItem {
+  id: string;
+  severity: 'high' | 'medium' | 'good';
+  title: string;
+  detail: string;
+  amount?: number;
+}
+
+export interface FinancialLeaksReport {
+  transferFeesTotal: number;
+  transferFeesCount: number;
+  discretionaryTotal: number;
+  discretionaryCount: number;
+  discretionarySharePercent: number;
+  dailyBurnRate: number;
+  projectedMonthOutflow: number;
+  estimatedRunwayDays: number | null;
+  alerts: LeakAlertItem[];
+}
+
+export function detectFinancialLeaks(
+  workspace: CurrencyLedgerWorkspace,
+  activeMonthKey: string,
+  hogarLabelsMap: Record<string, string> = {}
+): FinancialLeaksReport {
+  const month = workspace.months[activeMonthKey];
+  if (!month) {
+    return {
+      transferFeesTotal: 0,
+      transferFeesCount: 0,
+      discretionaryTotal: 0,
+      discretionaryCount: 0,
+      discretionarySharePercent: 0,
+      dailyBurnRate: 0,
+      projectedMonthOutflow: 0,
+      estimatedRunwayDays: null,
+      alerts: [],
+    };
+  }
+
+  const summary = computeMonthSummary(month, workspace.investments);
+  const [y, m] = activeMonthKey.split('-').map(Number);
+  const daysInMonth = new Date(y || 2026, m || 1, 0).getDate();
+  const todayStr = getTodayDateString();
+  const elapsedDays = todayStr.startsWith(activeMonthKey)
+    ? Math.max(1, parseInt(todayStr.slice(8, 10), 10) || 1)
+    : daysInMonth;
+
+  let transferFeesTotal = 0;
+  let transferFeesCount = 0;
+  let discretionaryTotal = 0;
+  let discretionaryCount = 0;
+  const currentCatSpend: Record<string, number> = {};
+
+  for (const e of month.entries) {
+    if (e.type === 'channel_transfer' && e.transferFee && e.transferFee > 0) {
+      transferFeesTotal = round2(transferFeesTotal + e.transferFee);
+      transferFeesCount += 1;
+    }
+    if (e.type === 'expense') {
+      if (e.pillar === 'opcional' || e.pillar === 'imprevisto') {
+        discretionaryTotal = round2(discretionaryTotal + e.amount);
+        discretionaryCount += 1;
+      }
+      if (e.division === 'hogar' && e.hogarCategoryId) {
+        currentCatSpend[e.hogarCategoryId] = round2(
+          (currentCatSpend[e.hogarCategoryId] || 0) + e.amount
+        );
+      }
+    }
+  }
+
+  const discretionarySharePercent =
+    summary.totalOutflowAll > 0
+      ? round2((discretionaryTotal / summary.totalOutflowAll) * 100)
+      : 0;
+
+  const dailyBurnRate =
+    elapsedDays > 0 ? round2(summary.totalOutflowAll / elapsedDays) : 0;
+  const projectedMonthOutflow = round2(dailyBurnRate * daysInMonth);
+  const estimatedRunwayDays =
+    dailyBurnRate > 0 && summary.currentGeneralBalance > 0
+      ? Math.floor(summary.currentGeneralBalance / dailyBurnRate)
+      : null;
+
+  const alerts: LeakAlertItem[] = [];
+
+  // 1. Transfer fees leak
+  if (transferFeesTotal > 0) {
+    alerts.push({
+      id: 'leak_fees',
+      severity: transferFeesTotal >= summary.totalOutflowAll * 0.05 ? 'high' : 'medium',
+      title: `Comisiones al cambiar Efectivo ⇄ Transferencia (${transferFeesCount} oper.)`,
+      detail: 'Dinero descontado en extracciones o cambios de canal este mes.',
+      amount: transferFeesTotal,
+    });
+  }
+
+  // 2. Discretionary / Gustos + Imprevistos share
+  if (discretionaryCount >= 3 || discretionarySharePercent >= 25) {
+    alerts.push({
+      id: 'leak_discretionary',
+      severity: discretionarySharePercent >= 35 ? 'high' : 'medium',
+      title: `Gustos e imprevistos frecuentes (${discretionaryCount} gastos · ${discretionarySharePercent}% del total)`,
+      detail: 'Pequeñas salidas no esenciales acumuladas durante el mes.',
+      amount: discretionaryTotal,
+    });
+  }
+
+  // 3. Over-budget envelopes
+  const envList = [
+    summary.envelopes.hogar,
+    summary.envelopes.deudas,
+    ...(month.hasManutenciones ? [summary.envelopes.manutenciones] : []),
+    ...summary.envelopes.custom,
+  ];
+  for (const env of envList) {
+    if (env.planned > 0 && env.isOverBudget) {
+      const excess = round2(env.spent - env.planned);
+      alerts.push({
+        id: `over_${env.id}`,
+        severity: 'high',
+        title: `Apartado «${env.label}» excedido`,
+        detail: `Gastaste ${env.percentUsed}% de lo planeado en este apartado.`,
+        amount: excess,
+      });
+    }
+  }
+
+  // 4. Month-over-month Hogar category spike
+  const prevMk = shiftMonthKey(activeMonthKey, -1);
+  const prevMonth = workspace.months[prevMk];
+  if (prevMonth) {
+    const prevCatSpend: Record<string, number> = {};
+    for (const e of prevMonth.entries) {
+      if (e.type === 'expense' && e.division === 'hogar' && e.hogarCategoryId) {
+        prevCatSpend[e.hogarCategoryId] = round2(
+          (prevCatSpend[e.hogarCategoryId] || 0) + e.amount
+        );
+      }
+    }
+    for (const [catId, curVal] of Object.entries(currentCatSpend)) {
+      const prevVal = prevCatSpend[catId] || 0;
+      if (prevVal > 0 && curVal > prevVal * 1.25) {
+        const diff = round2(curVal - prevVal);
+        const pctJump = Math.round(((curVal - prevVal) / prevVal) * 100);
+        const catLabel = hogarLabelsMap[catId] || catId;
+        alerts.push({
+          id: `spike_${catId}`,
+          severity: pctJump >= 50 ? 'high' : 'medium',
+          title: `Subida en ${catLabel} (+${pctJump}% vs mes anterior)`,
+          detail: `Pasó de ${prevVal.toFixed(2)} el mes pasado a ${curVal.toFixed(2)} este mes.`,
+          amount: diff,
+        });
+      }
+    }
+  }
+
+  if (alerts.length === 0 && summary.totalOutflowAll > 0) {
+    alerts.push({
+      id: 'all_good',
+      severity: 'good',
+      title: 'Sin fugas detectadas este mes',
+      detail:
+        'Tus apartados están dentro de lo previsto y no hay exceso en comisiones ni gastos hormiga.',
+    });
+  }
+
+  return {
+    transferFeesTotal,
+    transferFeesCount,
+    discretionaryTotal,
+    discretionaryCount,
+    discretionarySharePercent,
+    dailyBurnRate,
+    projectedMonthOutflow,
+    estimatedRunwayDays,
+    alerts,
+  };
+}
+
+export interface GlobalSearchMatch {
+  entry: LedgerEntry;
+  monthKey: string;
+  currencyCode: string;
+  currencySymbol: string;
+}
+
+export interface GlobalSearchResult {
+  matches: GlobalSearchMatch[];
+  totalsByCurrency: Record<string, { inflow: number; outflow: number; count: number; symbol: string }>;
+}
+
+export function searchGlobalEntries(
+  db: AppDatabase,
+  rawQuery: string,
+  currencyFilter = 'ALL'
+): GlobalSearchResult {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return { matches: [], totalsByCurrency: {} };
+
+  const matches: GlobalSearchMatch[] = [];
+  const totalsByCurrency: Record<
+    string,
+    { inflow: number; outflow: number; count: number; symbol: string }
+  > = {};
+
+  for (const ws of Object.values(db.currencyWorkspaces || {})) {
+    if (currencyFilter !== 'ALL' && ws.currencyCode !== currencyFilter) continue;
+    for (const [mk, mRec] of Object.entries(ws.months || {})) {
+      for (const e of mRec.entries || []) {
+        const hay = `${e.concept} ${e.note || ''} ${e.division} ${e.hogarCategoryId || ''} ${e.date}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+
+        matches.push({
+          entry: e,
+          monthKey: mk,
+          currencyCode: ws.currencyCode,
+          currencySymbol: ws.currencySymbol,
+        });
+
+        if (!totalsByCurrency[ws.currencyCode]) {
+          totalsByCurrency[ws.currencyCode] = {
+            inflow: 0,
+            outflow: 0,
+            count: 0,
+            symbol: ws.currencySymbol,
+          };
+        }
+        totalsByCurrency[ws.currencyCode].count += 1;
+        if (e.type === 'income' || e.type === 'adjustment_up') {
+          totalsByCurrency[ws.currencyCode].inflow = round2(
+            totalsByCurrency[ws.currencyCode].inflow + e.amount
+          );
+        } else if (e.type === 'expense' || e.type === 'adjustment_down') {
+          totalsByCurrency[ws.currencyCode].outflow = round2(
+            totalsByCurrency[ws.currencyCode].outflow + e.amount
+          );
+        }
+      }
+    }
+  }
+
+  matches.sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+  return { matches, totalsByCurrency };
+}
+

@@ -190,8 +190,53 @@ export interface LedgerEntry {
   hogarCategoryId?: string;              // Categoría visual de Gastos del Hogar (estilo Mis Gastos)
   investmentId?: string;
   debtId?: string;                       // Vinculación opcional a una deuda o cuenta por cobrar
+  fixedBillId?: string;                  // Vinculación opcional a una plantilla de gasto fijo mensual
+  goalId?: string;                       // Vinculación opcional a una meta / alcancía de ahorro
   pillar: KakeiboPillar;
   note?: string;
+}
+
+export interface FixedBillTemplate {
+  id: string;
+  name: string;
+  defaultAmount: number;
+  paymentMethod: PaymentMethod;
+  division: DivisionId;
+  hogarCategoryId?: string;
+  pillar: KakeiboPillar;
+  dayOfMonth?: number; // 1..31 opcional
+  note?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type SavingsGoalEventKind = 'deposit' | 'withdraw';
+
+export interface SavingsGoalEvent {
+  id: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string;
+  kind: SavingsGoalEventKind;
+  amount: number;
+  paymentMethod?: PaymentMethod;
+  syncedToLedger?: boolean;
+  linkedMonthKey?: string;
+  linkedEntryId?: string;
+  note?: string;
+}
+
+export type SavingsGoalColor = 'cyan' | 'emerald' | 'violet' | 'amber';
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  targetDate?: string; // YYYY-MM-DD opcional
+  color: SavingsGoalColor;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  events: SavingsGoalEvent[];
 }
 
 export interface LedgerEntryWithBalance extends LedgerEntry {
@@ -246,6 +291,8 @@ export interface CurrencyLedgerWorkspace {
   hasManutencionesDefault: boolean;
   investments: InvestmentDefinition[];
   debts: DebtDefinition[];
+  fixedBills?: FixedBillTemplate[];
+  savingsGoals?: SavingsGoal[];
   months: Record<string, MonthRecord>;
 }
 
@@ -264,6 +311,10 @@ export interface HistoricalEvent {
     | 'debt_created'
     | 'debt_event'
     | 'debt_removed'
+    | 'fixed_bill_applied'
+    | 'goal_created'
+    | 'goal_event'
+    | 'goal_removed'
     | 'balance_adjusted'
     | 'channel_transfer'
     | 'exchange_rate_updated'
@@ -342,6 +393,8 @@ export interface AppDatabase {
   // Active currency mirror fields for convenient reading
   investments: InvestmentDefinition[];
   debts: DebtDefinition[];
+  fixedBills?: FixedBillTemplate[];
+  savingsGoals?: SavingsGoal[];
   months: Record<string, MonthRecord>;
   // Multi-currency parallel workspaces (CUP, USD, MLC, EUR, etc.)
   currencyWorkspaces: Record<string, CurrencyLedgerWorkspace>;
