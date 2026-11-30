@@ -1,5 +1,7 @@
 import {
   AppDatabase,
+  BudgetRuleConfig,
+  BudgetRuleDebtMode,
   CurrencyLedgerWorkspace,
   DebtDefinition,
   DebtInterestMode,
@@ -234,9 +236,35 @@ export function inferDefaultLiquidityByCategory(
   }
 }
 
+export function resolveProductUnitSalePrice(
+  product: InvestmentProductItem,
+  saleCurrency: string,
+  channel: PaymentMethod = 'efectivo'
+): { price: number; isCustomTransferPrice: boolean } {
+  const code = (saleCurrency || 'CUP').toUpperCase();
+  const basePrice = round2(Math.max(0, Number(product.salePricesByCurrency?.[code]) || 0));
+  if (channel === 'transferencia') {
+    const explicitTr = round2(
+      Math.max(0, Number(product.transferSalePricesByCurrency?.[code]) || 0)
+    );
+    if (explicitTr > 0) {
+      return { price: explicitTr, isCustomTransferPrice: Math.abs(explicitTr - basePrice) > 0.009 };
+    }
+    const surchargePct = Math.max(0, Number(product.transferSurchargePercent) || 0);
+    if (surchargePct > 0 && basePrice > 0) {
+      return {
+        price: round2(basePrice * (1 + surchargePct / 100)),
+        isCustomTransferPrice: true,
+      };
+    }
+  }
+  return { price: basePrice, isCustomTransferPrice: false };
+}
+
 export interface ProductSaleProjection {
   currencyCode: string;
   unitSalePrice: number;
+  transferUnitSalePrice?: number;
   unitCostInSaleCurrency: number;
   unitProfitInSaleCurrency: number;
   marginPercent: number;
@@ -257,6 +285,10 @@ export interface ProductComputedMetrics {
   unitsRemaining: number;
   stockSoldPercent: number;
   collectedByCurrency: Record<string, number>;
+  collectedEfectivoByCurrency: Record<string, number>;
+  collectedTransferenciaByCurrency: Record<string, number>;
+  collectedEfectivoInPortfolioCurrency: number;
+  collectedTransferenciaInPortfolioCurrency: number;
   revenueInPortfolioCurrency: number;
   realizedProfitInPortfolioCurrency: number;
   recoveredCapitalInPortfolioCurrency: number;
@@ -270,6 +302,8 @@ export interface InvestmentPerformanceMetrics {
   isMerchandise: boolean;
   productsMetrics: ProductComputedMetrics[];
   collectedByCurrency: Record<string, number>;
+  collectedEfectivoInPortfolioCurrency: number;
+  collectedTransferenciaInPortfolioCurrency: number;
   riskLevel: InvestmentRiskLevel;
   liquidity: InvestmentLiquidity;
   totalInvested: number;
@@ -297,6 +331,8 @@ export interface PortfolioAnalyticsSummary {
   totalInvestedAllTime: number;
   totalActiveValueInPlay: number;
   totalReturnedToHand: number;
+  totalCollectedEfectivo: number;
+  totalCollectedTransferencia: number;
   totalRealizedProfit: number;
   totalRecordedLosses: number;
   totalNetProfitLoss: number;
@@ -327,6 +363,8 @@ export function computePortfolioAnalytics(
     const rawProducts = inv.products || [];
 
     const invCollectedByCurrency: Record<string, number> = {};
+    let invCollectedEfPortfolio = 0;
+    let invCollectedTrPortfolio = 0;
 
     // Build per-product unit economics & live stock
     const productsMetrics: ProductComputedMetrics[] = rawProducts.map((prod) => {
@@ -350,7 +388,11 @@ export function computePortfolioAnalytics(
       let unitsSold = 0;
       let unitsShrinkage = 0;
       let revenueInPortfolioCurrency = 0;
+      let prodCollectedEfPortfolio = 0;
+      let prodCollectedTrPortfolio = 0;
       const prodCollectedByCurrency: Record<string, number> = {};
+      const prodCollectedEfByCurrency: Record<string, number> = {};
+      const prodCollectedTrByCurrency: Record<string, number> = {};
 
       for (const ev of inv.events || []) {
         if (ev.productId !== prod.id) continue;
@@ -370,6 +412,44 @@ export function computePortfolioAnalytics(
           invCollectedByCurrency[sCurr] = round2(
             (invCollectedByCurrency[sCurr] || 0) + rawSaleAmt
           );
+
+          // Split cash vs transfer collection tracking
+          const colMode =
+            ev.paymentCollectionMode ||
+            (ev.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo');
+          let efSalePart = 0;
+          let trSalePart = 0;
+          if (colMode === 'split') {
+            efSalePart = round2(Math.max(0, Number(ev.efectivoPortionInSaleCurrency) || 0));
+            trSalePart = round2(Math.max(0, Number(ev.transferenciaPortionInSaleCurrency) || 0));
+            if (efSalePart + trSalePart <= 0) {
+              efSalePart = rawSaleAmt;
+            }
+          } else if (colMode === 'transferencia') {
+            trSalePart = rawSaleAmt;
+          } else {
+            efSalePart = rawSaleAmt;
+          }
+
+          if (efSalePart > 0) {
+            prodCollectedEfByCurrency[sCurr] = round2(
+              (prodCollectedEfByCurrency[sCurr] || 0) + efSalePart
+            );
+          }
+          if (trSalePart > 0) {
+            prodCollectedTrByCurrency[sCurr] = round2(
+              (prodCollectedTrByCurrency[sCurr] || 0) + trSalePart
+            );
+          }
+
+          const totalParts = efSalePart + trSalePart;
+          const efShare = totalParts > 0 ? efSalePart / totalParts : 1;
+          const efPortAmt = round2(evAmtPortfolio * efShare);
+          const trPortAmt = round2(evAmtPortfolio - efPortAmt);
+          prodCollectedEfPortfolio = round2(prodCollectedEfPortfolio + efPortAmt);
+          prodCollectedTrPortfolio = round2(prodCollectedTrPortfolio + trPortAmt);
+          invCollectedEfPortfolio = round2(invCollectedEfPortfolio + efPortAmt);
+          invCollectedTrPortfolio = round2(invCollectedTrPortfolio + trPortAmt);
         } else if (ev.kind === 'product_shrinkage') {
           unitsShrinkage = round2(unitsShrinkage + units);
         }
@@ -422,9 +502,13 @@ export function computePortfolioAnalytics(
               ? Math.min(qtyBought, Math.max(1, Math.ceil(totalCostInSaleCurrency / unitSalePrice - 1e-9)))
               : qtyBought;
 
+          const trResolved = resolveProductUnitSalePrice(prod, curr, 'transferencia');
           return {
             currencyCode: curr.toUpperCase(),
             unitSalePrice,
+            transferUnitSalePrice: trResolved.isCustomTransferPrice
+              ? trResolved.price
+              : undefined,
             unitCostInSaleCurrency,
             unitProfitInSaleCurrency,
             marginPercent,
@@ -446,6 +530,10 @@ export function computePortfolioAnalytics(
         unitsRemaining,
         stockSoldPercent,
         collectedByCurrency: prodCollectedByCurrency,
+        collectedEfectivoByCurrency: prodCollectedEfByCurrency,
+        collectedTransferenciaByCurrency: prodCollectedTrByCurrency,
+        collectedEfectivoInPortfolioCurrency: prodCollectedEfPortfolio,
+        collectedTransferenciaInPortfolioCurrency: prodCollectedTrPortfolio,
         revenueInPortfolioCurrency,
         realizedProfitInPortfolioCurrency,
         recoveredCapitalInPortfolioCurrency,
@@ -491,10 +579,20 @@ export function computePortfolioAnalytics(
         realizedProfit = round2(realizedProfit + amt);
         const sCurr = (ev.saleCurrency || portfolioCurrency).toUpperCase();
         invCollectedByCurrency[sCurr] = round2((invCollectedByCurrency[sCurr] || 0) + amt);
+        if (ev.paymentMethod === 'transferencia') {
+          invCollectedTrPortfolio = round2(invCollectedTrPortfolio + amt);
+        } else {
+          invCollectedEfPortfolio = round2(invCollectedEfPortfolio + amt);
+        }
       } else if (ev.kind === 'capital_withdraw') {
         withdrawnPrincipal = round2(withdrawnPrincipal + amt);
         const sCurr = (ev.saleCurrency || portfolioCurrency).toUpperCase();
         invCollectedByCurrency[sCurr] = round2((invCollectedByCurrency[sCurr] || 0) + amt);
+        if (ev.paymentMethod === 'transferencia') {
+          invCollectedTrPortfolio = round2(invCollectedTrPortfolio + amt);
+        } else {
+          invCollectedEfPortfolio = round2(invCollectedEfPortfolio + amt);
+        }
       } else if (ev.kind === 'loss_writeoff') {
         recordedLosses = round2(recordedLosses + amt);
       }
@@ -555,6 +653,8 @@ export function computePortfolioAnalytics(
       isMerchandise,
       productsMetrics,
       collectedByCurrency: invCollectedByCurrency,
+      collectedEfectivoInPortfolioCurrency: invCollectedEfPortfolio,
+      collectedTransferenciaInPortfolioCurrency: invCollectedTrPortfolio,
       riskLevel,
       liquidity,
       totalInvested,
@@ -581,6 +681,8 @@ export function computePortfolioAnalytics(
   let totalInvestedAllTime = 0;
   let totalActiveValueInPlay = 0;
   let totalReturnedToHand = 0;
+  let totalCollectedEfectivo = 0;
+  let totalCollectedTransferencia = 0;
   let totalRealizedProfit = 0;
   let totalRecordedLosses = 0;
   let totalNetProfitLoss = 0;
@@ -592,6 +694,12 @@ export function computePortfolioAnalytics(
     totalInvestedAllTime = round2(totalInvestedAllTime + m.totalInvested);
     totalActiveValueInPlay = round2(totalActiveValueInPlay + m.activeValueInPlay);
     totalReturnedToHand = round2(totalReturnedToHand + m.totalReturnedToHand);
+    totalCollectedEfectivo = round2(
+      totalCollectedEfectivo + m.collectedEfectivoInPortfolioCurrency
+    );
+    totalCollectedTransferencia = round2(
+      totalCollectedTransferencia + m.collectedTransferenciaInPortfolioCurrency
+    );
     totalRealizedProfit = round2(totalRealizedProfit + m.realizedProfit);
     totalRecordedLosses = round2(totalRecordedLosses + m.recordedLosses);
     totalNetProfitLoss = round2(totalNetProfitLoss + m.netProfitLoss);
@@ -652,6 +760,8 @@ export function computePortfolioAnalytics(
     totalInvestedAllTime,
     totalActiveValueInPlay,
     totalReturnedToHand,
+    totalCollectedEfectivo,
+    totalCollectedTransferencia,
     totalRealizedProfit,
     totalRecordedLosses,
     totalNetProfitLoss,
@@ -2036,5 +2146,265 @@ export function computeSmartReminders(
 
   return reminders;
 }
+
+/* ============================================================================
+   v2.9.0 — Regla 50 / 30 / 20 (Necesidades · Deseos · Ahorro + Inversiones)
+   ============================================================================ */
+
+export const DEFAULT_BUDGET_RULE_CONFIG: BudgetRuleConfig = {
+  needsPct: 50,
+  wantsPct: 30,
+  futurePct: 20,
+  savingsShareOfFuturePct: 50,
+  includeCarryover: false,
+  debtMode: 'in_needs',
+};
+
+export function normalizeBudgetRuleConfig(
+  raw?: Partial<BudgetRuleConfig>
+): BudgetRuleConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_BUDGET_RULE_CONFIG };
+  }
+  const n = Math.max(0, Math.min(100, round2(Number(raw.needsPct ?? 50))));
+  const w = Math.max(0, Math.min(100, round2(Number(raw.wantsPct ?? 30))));
+  const f =
+    raw.futurePct !== undefined
+      ? Math.max(0, Math.min(100, round2(Number(raw.futurePct))))
+      : Math.max(0, round2(100 - n - w));
+  const savShare = Math.max(
+    0,
+    Math.min(100, round2(Number(raw.savingsShareOfFuturePct ?? 50)))
+  );
+  const debtMode: BudgetRuleDebtMode =
+    raw.debtMode === 'in_future' || raw.debtMode === 'excluded'
+      ? raw.debtMode
+      : 'in_needs';
+
+  return {
+    needsPct: n,
+    wantsPct: w,
+    futurePct: f,
+    savingsShareOfFuturePct: savShare,
+    includeCarryover: Boolean(raw.includeCarryover),
+    debtMode,
+  };
+}
+
+export interface BudgetRuleBucketMetrics {
+  targetPct: number;
+  targetAmount: number;
+  plannedAmount: number;
+  plannedPctOfBase: number;
+  actualAmount: number;
+  actualPctOfBase: number;
+  remainingVsTarget: number;
+  isOverTarget: boolean;
+}
+
+export interface BudgetRuleAnalytics {
+  config: BudgetRuleConfig;
+  monthFreshIncome: number; // Salario real del mes + Ingresos adicionales del mes
+  carryoverAvailable: number; // Saldo positivo arrastrado del mes anterior
+  incomeBase: number; // Base activa según includeCarryover
+  needs: BudgetRuleBucketMetrics;
+  wants: BudgetRuleBucketMetrics;
+  future: BudgetRuleBucketMetrics;
+  // Desglose interno del 20% (Ahorro en Alcancías vs. Inversiones + Deudas opcionales)
+  targetFutureSavings: number;
+  targetFutureInvestments: number;
+  actualFutureSavings: number;
+  actualFutureInvestments: number;
+  actualDebtPayments: number;
+  plannedFutureSavingsReserve: number;
+  plannedFutureInvestments: number;
+}
+
+export function computeBudgetRuleAnalytics(
+  workspace: CurrencyLedgerWorkspace,
+  month: MonthRecord,
+  summary: MonthComputedSummary,
+  rawConfig?: Partial<BudgetRuleConfig>
+): BudgetRuleAnalytics {
+  const config = normalizeBudgetRuleConfig(rawConfig);
+
+  const monthFreshIncome = round2(
+    Math.max(0, (Number(summary.salary) || 0) + (Number(summary.totalExtraIncome) || 0))
+  );
+  const carryoverAvailable = round2(Math.max(0, Number(summary.carryover) || 0));
+  const incomeBase = config.includeCarryover
+    ? round2(monthFreshIncome + carryoverAvailable)
+    : monthFreshIncome;
+
+  const targetNeeds = round2((incomeBase * config.needsPct) / 100);
+  const targetWants = round2((incomeBase * config.wantsPct) / 100);
+  const targetFuture = round2((incomeBase * config.futurePct) / 100);
+  const targetFutureSavings = round2(
+    (targetFuture * config.savingsShareOfFuturePct) / 100
+  );
+  const targetFutureInvestments = round2(Math.max(0, targetFuture - targetFutureSavings));
+
+  // 1. Planned Envelopes mapping
+  const planHogar = summary.envelopes.hogar.planned;
+  const planManut = month.hasManutenciones ? summary.envelopes.manutenciones.planned : 0;
+  const planDeudas = summary.envelopes.deudas.planned;
+  const planInversiones = summary.envelopes.inversiones.planned;
+  const planCustoms = round2(
+    (month.allocations.customEnvelopes || []).reduce(
+      (acc, ce) => acc + (Number(ce.allocated) || 0),
+      0
+    )
+  );
+
+  const plannedNeeds = round2(
+    planHogar + planManut + (config.debtMode === 'in_needs' ? planDeudas : 0)
+  );
+
+  // Sum monthly target savings across active savingsGoals if any, capped to free pool
+  const goalsSuggestedMonthly = round2(
+    (workspace.savingsGoals || [])
+      .filter((g) => g.active)
+      .reduce((acc, g) => {
+        const curSaved = g.events.reduce(
+          (s, ev) => (ev.kind === 'deposit' ? s + ev.amount : s - ev.amount),
+          0
+        );
+        const rem = Math.max(0, g.targetAmount - curSaved);
+        if (rem <= 0 || !g.targetDate) return acc;
+        const [ty, tm] = g.targetDate.slice(0, 7).split('-').map(Number);
+        const [cy, cm] = month.monthKey.split('-').map(Number);
+        const mLeft = Math.max(1, (ty - cy) * 12 + (tm - cm) + 1);
+        return acc + rem / mLeft;
+      }, 0)
+  );
+
+  const freePoolForWantsAndSavings = round2(Math.max(0, summary.envelopes.bolsillo.planned));
+  const plannedFutureSavingsReserve = round2(
+    Math.min(
+      freePoolForWantsAndSavings,
+      goalsSuggestedMonthly > 0 ? goalsSuggestedMonthly : targetFutureSavings
+    )
+  );
+  const plannedFutureInvestments = planInversiones;
+  const plannedFuture = round2(
+    plannedFutureInvestments +
+      plannedFutureSavingsReserve +
+      (config.debtMode === 'in_future' ? planDeudas : 0)
+  );
+  const plannedWants = round2(
+    planCustoms + Math.max(0, freePoolForWantsAndSavings - plannedFutureSavingsReserve)
+  );
+
+  // 2. Executed Real Month mapping (zero double counting)
+  let netGoalDepositsThisMonth = 0;
+  const linkedGoalEntryIds = new Set<string>();
+  for (const g of workspace.savingsGoals || []) {
+    for (const ev of g.events || []) {
+      if (ev.linkedEntryId) linkedGoalEntryIds.add(ev.linkedEntryId);
+      if (ev.date.slice(0, 7) !== month.monthKey) continue;
+      if (ev.kind === 'deposit') {
+        netGoalDepositsThisMonth = round2(netGoalDepositsThisMonth + ev.amount);
+      } else if (ev.kind === 'withdraw') {
+        netGoalDepositsThisMonth = round2(netGoalDepositsThisMonth - ev.amount);
+      }
+    }
+  }
+
+  let extraDirectGoalEntries = 0;
+  let actualFutureInvestments = 0;
+  let actualDebtPayments = 0;
+  let rawNeedsSpent = 0;
+  let rawWantsSpent = 0;
+
+  for (const e of month.entries || []) {
+    if (e.type !== 'expense') continue;
+    if (e.goalId) {
+      if (!linkedGoalEntryIds.has(e.id)) {
+        extraDirectGoalEntries = round2(extraDirectGoalEntries + e.amount);
+      }
+      continue;
+    }
+    if (e.division === 'inversiones' || Boolean(e.investmentId)) {
+      actualFutureInvestments = round2(actualFutureInvestments + e.amount);
+      continue;
+    }
+    if (e.division === 'deudas' || Boolean(e.debtId)) {
+      actualDebtPayments = round2(actualDebtPayments + e.amount);
+      continue;
+    }
+
+    // Needs vs Wants by Kakeibo pillar & envelope
+    if (
+      e.pillar === 'supervivencia' ||
+      e.division === 'manutenciones' ||
+      (e.division === 'hogar' && e.pillar !== 'opcional' && e.pillar !== 'cultura')
+    ) {
+      rawNeedsSpent = round2(rawNeedsSpent + e.amount);
+    } else {
+      rawWantsSpent = round2(rawWantsSpent + e.amount);
+    }
+  }
+
+  // Also include non-ledger restock outlays in this month if any
+  for (const inv of workspace.investments || []) {
+    for (const ev of inv.events || []) {
+      if (
+        ev.kind === 'product_restock' &&
+        !ev.creditedToLedger &&
+        ev.date.slice(0, 7) === month.monthKey
+      ) {
+        actualFutureInvestments = round2(actualFutureInvestments + (Number(ev.amount) || 0));
+      }
+    }
+  }
+
+  const actualFutureSavings = round2(
+    Math.max(0, netGoalDepositsThisMonth) + extraDirectGoalEntries
+  );
+  const actualNeeds = round2(
+    rawNeedsSpent + (config.debtMode === 'in_needs' ? actualDebtPayments : 0)
+  );
+  const actualWants = rawWantsSpent;
+  const actualFuture = round2(
+    actualFutureSavings +
+      actualFutureInvestments +
+      (config.debtMode === 'in_future' ? actualDebtPayments : 0)
+  );
+
+  const buildBucket = (
+    pct: number,
+    target: number,
+    planned: number,
+    actual: number,
+    higherIsBetter = false
+  ): BudgetRuleBucketMetrics => ({
+    targetPct: pct,
+    targetAmount: target,
+    plannedAmount: planned,
+    plannedPctOfBase: incomeBase > 0 ? round2((planned / incomeBase) * 100) : 0,
+    actualAmount: actual,
+    actualPctOfBase: incomeBase > 0 ? round2((actual / incomeBase) * 100) : 0,
+    remainingVsTarget: round2(target - actual),
+    isOverTarget: higherIsBetter ? false : target > 0 && actual > target + 0.009,
+  });
+
+  return {
+    config,
+    monthFreshIncome,
+    carryoverAvailable,
+    incomeBase,
+    needs: buildBucket(config.needsPct, targetNeeds, plannedNeeds, actualNeeds, false),
+    wants: buildBucket(config.wantsPct, targetWants, plannedWants, actualWants, false),
+    future: buildBucket(config.futurePct, targetFuture, plannedFuture, actualFuture, true),
+    targetFutureSavings,
+    targetFutureInvestments,
+    actualFutureSavings,
+    actualFutureInvestments,
+    actualDebtPayments,
+    plannedFutureSavingsReserve,
+    plannedFutureInvestments,
+  };
+}
+
 
 

@@ -405,8 +405,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
                   flexWrap: 'wrap',
                   padding: '6px 10px',
                   borderRadius: '8px',
-                  background: 'rgba(0, 240, 255, 0.07)',
-                  border: '1px solid rgba(0, 240, 255, 0.25)',
+                  background: 'var(--neon-cyan-dim)',
+                  border: '1px solid var(--border-cyan)',
                   fontSize: '0.78rem',
                 }}
               >
@@ -780,7 +780,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
               marginTop: '12px',
               padding: '10px 12px',
               borderRadius: '9px',
-              background: 'rgba(8, 12, 23, 0.78)',
+              background: 'var(--bg-elevated)',
               border: '1px solid var(--border-subtle)',
               fontSize: '0.79rem',
               display: 'flex',
@@ -850,8 +850,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
                     key={bf.fileName}
                     className="div-badge"
                     style={{
-                      background: 'rgba(0, 240, 255, 0.08)',
-                      border: '1px solid rgba(0, 240, 255, 0.25)',
+                      background: 'var(--neon-cyan-dim)',
+                      border: '1px solid var(--border-cyan)',
                       color: 'var(--text-primary)',
                       fontSize: '0.7rem',
                     }}
@@ -920,7 +920,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
                 style={{
                   padding: '12px 14px',
                   borderRadius: '10px',
-                  background: 'rgba(8, 12, 23, 0.72)',
+                  background: 'var(--bg-elevated)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   justifyContent: 'space-between',

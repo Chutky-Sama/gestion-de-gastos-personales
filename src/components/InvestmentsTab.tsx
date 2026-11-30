@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
+  Boxes,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,12 +14,14 @@ import {
   ShoppingBag,
   Smartphone,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
 import {
+  BudgetRuleAnalytics,
   DEFAULT_EXPECTED_ROI_PCT,
   DEFAULT_RISK_DRAWDOWN_PCT,
   InvestmentPerformanceMetrics,
@@ -28,6 +31,7 @@ import {
   getTodayDateString,
   inferDefaultLiquidityByCategory,
   inferDefaultRiskByCategory,
+  resolveProductUnitSalePrice,
   round2,
 } from '../../shared/calculations';
 import {
@@ -40,6 +44,7 @@ import {
   InvestmentRiskLevel,
   ManualCurrencyRate,
   MonthRecord,
+  PaymentCollectionMode,
   PaymentMethod,
 } from '../../shared/types';
 import {
@@ -62,6 +67,8 @@ interface InvestmentsTabProps {
   monthsMap: Record<string, MonthRecord>;
   investments: InvestmentDefinition[];
   summary: MonthComputedSummary;
+  budgetRuleAnalytics?: BudgetRuleAnalytics;
+  onNavigateEnvelopeRule?: () => void;
   allTimeTotals: Record<string, number>;
   currencySymbol: string;
   onCreateInvestment: (payload: {
@@ -105,6 +112,9 @@ interface InvestmentsTabProps {
       date?: string;
       monthKey?: string;
       paymentMethod?: PaymentMethod;
+      paymentCollectionMode?: PaymentCollectionMode;
+      efectivoPortionInSaleCurrency?: number;
+      transferenciaPortionInSaleCurrency?: number;
       creditToLedger?: boolean;
       productId?: string;
       unitsCount?: number;
@@ -112,8 +122,12 @@ interface InvestmentsTabProps {
       unitPriceInSaleCurrency?: number;
       amountInSaleCurrency?: number;
       exchangeRateUsed?: number;
+      restockCurrency?: string;
+      restockTotalLotCost?: number;
       restockUnitCost?: number;
       restockExtraCost?: number;
+      updatedSalePricesByCurrency?: Record<string, number>;
+      updatedTransferSalePricesByCurrency?: Record<string, number>;
       note?: string;
     }
   ) => Promise<void>;
@@ -135,6 +149,8 @@ interface ProductDraft {
   unitCostStr: string;
   extraCostStr: string;
   salePrices: Record<string, string>;
+  transferSalePrices: Record<string, string>;
+  transferSurchargeStr: string;
 }
 
 type PortfolioFilter = 'all' | 'merchandise' | 'general' | 'profitable' | 'alert';
@@ -165,6 +181,8 @@ function createEmptyProductDraft(defaultBuyCurrency: string): ProductDraft {
     unitCostStr: '',
     extraCostStr: '',
     salePrices: initialPrices,
+    transferSalePrices: {},
+    transferSurchargeStr: '',
   };
 }
 
@@ -179,6 +197,10 @@ function productItemToDraft(p: InvestmentProductItem): ProductDraft {
       prices[c] = val > 0 ? String(val) : '';
     }
   }
+  const trPrices: Record<string, string> = {};
+  for (const [c, val] of Object.entries(p.transferSalePricesByCurrency || {})) {
+    if (val > 0) trPrices[c] = String(val);
+  }
   return {
     id: p.id,
     name: p.name,
@@ -188,6 +210,11 @@ function productItemToDraft(p: InvestmentProductItem): ProductDraft {
     unitCostStr: String(p.unitPurchaseCost || ''),
     extraCostStr: p.extraCost ? String(p.extraCost) : '',
     salePrices: prices,
+    transferSalePrices: trPrices,
+    transferSurchargeStr:
+      p.transferSurchargePercent && p.transferSurchargePercent > 0
+        ? String(p.transferSurchargePercent)
+        : '',
   };
 }
 
@@ -200,6 +227,12 @@ function draftsToProductItems(drafts: ProductDraft[]): Partial<InvestmentProduct
         const num = round2(Math.max(0, parseFloat(raw) || 0));
         if (num > 0) salePricesByCurrency[curr.toUpperCase()] = num;
       }
+      const transferSalePricesByCurrency: Record<string, number> = {};
+      for (const [curr, raw] of Object.entries(d.transferSalePrices || {})) {
+        const num = round2(Math.max(0, parseFloat(raw) || 0));
+        if (num > 0) transferSalePricesByCurrency[curr.toUpperCase()] = num;
+      }
+      const trSurcharge = round2(Math.max(0, parseFloat(d.transferSurchargeStr) || 0));
       return {
         id: d.id,
         name: d.name.trim(),
@@ -209,6 +242,11 @@ function draftsToProductItems(drafts: ProductDraft[]): Partial<InvestmentProduct
         unitPurchaseCost: round2(Math.max(0, parseFloat(d.unitCostStr) || 0)),
         extraCost: round2(Math.max(0, parseFloat(d.extraCostStr) || 0)),
         salePricesByCurrency,
+        transferSalePricesByCurrency:
+          Object.keys(transferSalePricesByCurrency).length > 0
+            ? transferSalePricesByCurrency
+            : undefined,
+        transferSurchargePercent: trSurcharge > 0 ? trSurcharge : undefined,
       };
     });
 }
@@ -231,6 +269,8 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
   monthsMap,
   investments,
   summary,
+  budgetRuleAnalytics,
+  onNavigateEnvelopeRule,
   currencySymbol,
   onCreateInvestment,
   onUpdateInvestment,
@@ -304,8 +344,25 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
   const [saleUnitsStr, setSaleUnitsStr] = useState('1');
   const [saleCurrency, setSaleCurrency] = useState('CUP');
   const [saleUnitPriceStr, setSaleUnitPriceStr] = useState('');
+  const [saleCollectionMode, setSaleCollectionMode] =
+    useState<PaymentCollectionMode>('efectivo');
+  const [saleSplitEfStr, setSaleSplitEfStr] = useState('');
+  const [saleSplitTrStr, setSaleSplitTrStr] = useState('');
+
+  // Variable-volume restock states
+  const [restockCostMode, setRestockCostMode] = useState<'unit' | 'total_lot'>('unit');
+  const [restockCurrency, setRestockCurrency] = useState('USD');
   const [restockUnitCostStr, setRestockUnitCostStr] = useState('');
+  const [restockTotalLotStr, setRestockTotalLotStr] = useState('');
   const [restockExtraCostStr, setRestockExtraCostStr] = useState('');
+  const [showPackCalc, setShowPackCalc] = useState(false);
+  const [packCountStr, setPackCountStr] = useState('');
+  const [unitsPerPackStr, setUnitsPerPackStr] = useState('');
+  const [looseUnitsStr, setLooseUnitsStr] = useState('');
+  const [updatePricesOnRestock, setUpdatePricesOnRestock] = useState(false);
+  const [restockNewSalePriceStr, setRestockNewSalePriceStr] = useState('');
+  const [restockNewTransferPriceStr, setRestockNewTransferPriceStr] = useState('');
+
   const [saleCustomRateStr, setSaleCustomRateStr] = useState('');
   const [saleDate, setSaleDate] = useState(getTodayDateString());
   const [saleMethod, setSaleMethod] = useState<PaymentMethod>('efectivo');
@@ -384,6 +441,21 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
     );
   };
 
+  const updateDraftTransferPrice = (
+    setter: React.Dispatch<React.SetStateAction<ProductDraft[]>>,
+    id: string,
+    curr: string,
+    val: string
+  ) => {
+    setter((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? { ...d, transferSalePrices: { ...(d.transferSalePrices || {}), [curr]: val } }
+          : d
+      )
+    );
+  };
+
   const removeDraftSaleCurrency = (
     setter: React.Dispatch<React.SetStateAction<ProductDraft[]>>,
     id: string,
@@ -394,7 +466,9 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
         if (d.id !== id) return d;
         const copy = { ...d.salePrices };
         delete copy[curr];
-        return { ...d, salePrices: copy };
+        const copyTr = { ...(d.transferSalePrices || {}) };
+        delete copyTr[curr];
+        return { ...d, salePrices: copy, transferSalePrices: copyTr };
       })
     );
   };
@@ -495,30 +569,61 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
     setSaleActionKind(action);
     const pid = chosen?.product.id || '';
     setSaleProductId(pid);
-    setSaleUnitsStr(action === 'product_restock' ? '10' : '1');
+    setSaleUnitsStr(action === 'product_restock' ? '' : '1');
     setSaleDate(
       getTodayDateString().startsWith(monthKey) ? getTodayDateString() : `${monthKey}-01`
     );
+    setSaleCollectionMode('efectivo');
+    setSaleSplitEfStr('');
+    setSaleSplitTrStr('');
     setSaleMethod('efectivo');
     setSaleCreditLedger(true);
     setSaleCustomRateStr('');
     setSaleNote('');
 
+    // Reset variable-lot restock helpers
+    setRestockCostMode('unit');
+    setShowPackCalc(false);
+    setPackCountStr('');
+    setUnitsPerPackStr('');
+    setLooseUnitsStr('');
+    setUpdatePricesOnRestock(false);
+
     if (chosen) {
       const configuredSaleCurrs = Object.keys(chosen.product.salePricesByCurrency || {});
       const initialSaleCurr = configuredSaleCurrs[0] || currencyCode || 'CUP';
       setSaleCurrency(initialSaleCurr);
-      const unitP = chosen.product.salePricesByCurrency?.[initialSaleCurr];
-      setSaleUnitPriceStr(unitP && unitP > 0 ? String(unitP) : '');
+      const resolved = resolveProductUnitSalePrice(chosen.product, initialSaleCurr, 'efectivo');
+      setSaleUnitPriceStr(resolved.price > 0 ? String(resolved.price) : '');
+
+      const baseBuyCurr = chosen.product.purchaseCurrency || currencyCode;
+      setRestockCurrency(baseBuyCurr);
       setRestockUnitCostStr(
         chosen.product.unitPurchaseCost > 0 ? String(chosen.product.unitPurchaseCost) : ''
       );
+      setRestockTotalLotStr('');
       setRestockExtraCostStr('');
+
+      const trResolved = resolveProductUnitSalePrice(
+        chosen.product,
+        initialSaleCurr,
+        'transferencia'
+      );
+      setRestockNewSalePriceStr(resolved.price > 0 ? String(resolved.price) : '');
+      setRestockNewTransferPriceStr(
+        trResolved.isCustomTransferPrice && trResolved.price > 0
+          ? String(trResolved.price)
+          : ''
+      );
     } else {
       setSaleCurrency(currencyCode);
+      setRestockCurrency(currencyCode);
       setSaleUnitPriceStr('');
       setRestockUnitCostStr('');
+      setRestockTotalLotStr('');
       setRestockExtraCostStr('');
+      setRestockNewSalePriceStr('');
+      setRestockNewTransferPriceStr('');
     }
   };
 
@@ -531,13 +636,18 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
         ? saleCurrency
         : configured[0] || saleCurrency;
       setSaleCurrency(nextCurr);
-      const unitP = prodMetric.product.salePricesByCurrency?.[nextCurr];
-      setSaleUnitPriceStr(unitP && unitP > 0 ? String(unitP) : '');
+      const ch: PaymentMethod =
+        saleCollectionMode === 'transferencia' ? 'transferencia' : 'efectivo';
+      const resolved = resolveProductUnitSalePrice(prodMetric.product, nextCurr, ch);
+      setSaleUnitPriceStr(resolved.price > 0 ? String(resolved.price) : '');
+
+      setRestockCurrency(prodMetric.product.purchaseCurrency || currencyCode);
       setRestockUnitCostStr(
         prodMetric.product.unitPurchaseCost > 0
           ? String(prodMetric.product.unitPurchaseCost)
           : ''
       );
+      setRestockTotalLotStr('');
       setRestockExtraCostStr('');
     }
   };
@@ -548,9 +658,55 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
     const prodMetric = saleModalPos?.productsMetrics.find(
       (m) => m.product.id === saleProductId
     );
-    const unitP = prodMetric?.product.salePricesByCurrency?.[curr];
-    if (unitP && unitP > 0) {
-      setSaleUnitPriceStr(String(unitP));
+    if (prodMetric) {
+      const ch: PaymentMethod =
+        saleCollectionMode === 'transferencia' ? 'transferencia' : 'efectivo';
+      const resolved = resolveProductUnitSalePrice(prodMetric.product, curr, ch);
+      if (resolved.price > 0) {
+        setSaleUnitPriceStr(String(resolved.price));
+      }
+    }
+  };
+
+  const handleSelectCollectionMode = (nextMode: PaymentCollectionMode) => {
+    setSaleCollectionMode(nextMode);
+    const ch: PaymentMethod = nextMode === 'transferencia' ? 'transferencia' : 'efectivo';
+    setSaleMethod(ch);
+    const prodMetric = saleModalPos?.productsMetrics.find(
+      (m) => m.product.id === saleProductId
+    );
+    if (saleActionKind === 'product_sale' && prodMetric && nextMode !== 'split') {
+      const resolved = resolveProductUnitSalePrice(prodMetric.product, saleCurrency, ch);
+      if (resolved.price > 0) {
+        setSaleUnitPriceStr(String(resolved.price));
+      }
+    }
+    if (nextMode === 'split' && saleActionKind === 'product_sale') {
+      const units = Math.max(0, parseFloat(saleUnitsStr) || 0);
+      const uP = Math.max(0, parseFloat(saleUnitPriceStr) || 0);
+      const tot = round2(units * uP);
+      if (tot > 0 && !saleSplitEfStr && !saleSplitTrStr) {
+        const half = round2(tot / 2);
+        setSaleSplitEfStr(String(half));
+        setSaleSplitTrStr(String(round2(tot - half)));
+      }
+    }
+  };
+
+  const applyPackCalculation = (
+    nextPacksStr: string,
+    nextPerPackStr: string,
+    nextLooseStr: string
+  ) => {
+    setPackCountStr(nextPacksStr);
+    setUnitsPerPackStr(nextPerPackStr);
+    setLooseUnitsStr(nextLooseStr);
+    const packs = Math.max(0, parseFloat(nextPacksStr) || 0);
+    const perPack = Math.max(0, parseFloat(nextPerPackStr) || 0);
+    const loose = Math.max(0, parseFloat(nextLooseStr) || 0);
+    const computedUnits = round2(packs * perPack + loose);
+    if (computedUnits > 0) {
+      setSaleUnitsStr(String(computedUnits));
     }
   };
 
@@ -559,10 +715,21 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
     if (!saleModalPos || saleActionKind !== 'product_sale') return null;
     const units = Math.max(0, parseFloat(saleUnitsStr) || 0);
     const unitPrice = Math.max(0, parseFloat(saleUnitPriceStr) || 0);
-    const totalInSaleCurr = round2(units * unitPrice);
+    const splitEf = round2(Math.max(0, parseFloat(saleSplitEfStr) || 0));
+    const splitTr = round2(Math.max(0, parseFloat(saleSplitTrStr) || 0));
+    const totalInSaleCurr =
+      saleCollectionMode === 'split' && splitEf + splitTr > 0
+        ? round2(splitEf + splitTr)
+        : round2(units * unitPrice);
     const prodMetric = saleModalPos.productsMetrics.find(
       (m) => m.product.id === saleProductId
     );
+
+    const activeChannel: PaymentMethod =
+      saleCollectionMode === 'transferencia' ? 'transferencia' : 'efectivo';
+    const trCheck = prodMetric
+      ? resolveProductUnitSalePrice(prodMetric.product, saleCurrency, activeChannel)
+      : { price: 0, isCustomTransferPrice: false };
 
     let portfolioEquiv = totalInSaleCurr;
     let missingRate = false;
@@ -580,18 +747,35 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
             saleCurrency,
             currencyCode,
             exchangeRates,
-            saleMethod
+            activeChannel
           );
           portfolioEquiv = conv.converted;
           missingRate = !conv.rateAvailable;
         }
+      } else if (saleCollectionMode === 'split' && splitEf + splitTr > 0) {
+        const cEf = convertCurrencyAmount(
+          splitEf,
+          saleCurrency,
+          currencyCode,
+          exchangeRates,
+          'efectivo'
+        );
+        const cTr = convertCurrencyAmount(
+          splitTr,
+          saleCurrency,
+          currencyCode,
+          exchangeRates,
+          'transferencia'
+        );
+        portfolioEquiv = round2(cEf.converted + cTr.converted);
+        missingRate = !cEf.rateAvailable || !cTr.rateAvailable;
       } else {
         const conv = convertCurrencyAmount(
           totalInSaleCurr,
           saleCurrency,
           currencyCode,
           exchangeRates,
-          saleMethod
+          activeChannel
         );
         portfolioEquiv = conv.converted;
         missingRate = !conv.rateAvailable;
@@ -604,6 +788,8 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
       totalInSaleCurr,
       portfolioEquiv,
       missingRate,
+      isCustomTransferPrice:
+        saleCollectionMode === 'transferencia' && trCheck.isCustomTransferPrice,
       stockRemaining: prodMetric?.unitsRemaining ?? 0,
       unitLabel: prodMetric?.product.unitLabel || 'uds',
     };
@@ -612,12 +798,14 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
     saleActionKind,
     saleUnitsStr,
     saleUnitPriceStr,
+    saleCollectionMode,
+    saleSplitEfStr,
+    saleSplitTrStr,
     saleProductId,
     saleCurrency,
     currencyCode,
     saleCustomRateStr,
     exchangeRates,
-    saleMethod,
   ]);
 
   const handleSaveSaleOrShrinkage = async (e: React.FormEvent) => {
@@ -639,32 +827,62 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
           note: saleNote.trim() || undefined,
         });
       } else if (saleActionKind === 'product_restock') {
-        const uCost = round2(Math.max(0, parseFloat(restockUnitCostStr) || 0));
         const xCost = round2(Math.max(0, parseFloat(restockExtraCostStr) || 0));
-        const lotTotal = round2(units * uCost + xCost);
+        const uCost = round2(Math.max(0, parseFloat(restockUnitCostStr) || 0));
+        const bulkLotCost = round2(Math.max(0, parseFloat(restockTotalLotStr) || 0));
+        const merchCost =
+          restockCostMode === 'total_lot' ? bulkLotCost : round2(units * uCost);
+        const lotTotal = round2(merchCost + xCost);
         if (lotTotal <= 0) return;
-        const prodMetric = saleModalPos.productsMetrics.find(
-          (m) => m.product.id === saleProductId
-        );
-        const buyCurr = prodMetric?.product.purchaseCurrency || currencyCode;
+
+        const splitEf = round2(Math.max(0, parseFloat(saleSplitEfStr) || 0));
+        const splitTr = round2(Math.max(0, parseFloat(saleSplitTrStr) || 0));
+
+        let updatedSalePricesByCurrency: Record<string, number> | undefined;
+        let updatedTransferSalePricesByCurrency: Record<string, number> | undefined;
+        if (updatePricesOnRestock) {
+          const newBase = round2(Math.max(0, parseFloat(restockNewSalePriceStr) || 0));
+          const newTr = round2(Math.max(0, parseFloat(restockNewTransferPriceStr) || 0));
+          if (newBase > 0) {
+            updatedSalePricesByCurrency = { [saleCurrency]: newBase };
+          }
+          if (newTr > 0) {
+            updatedTransferSalePricesByCurrency = { [saleCurrency]: newTr };
+          }
+        }
 
         await onRecordInvestmentEvent(saleModalPos.investment.id, {
           kind: 'product_restock',
           amount: lotTotal,
           productId: saleProductId,
           unitsCount: units,
-          saleCurrency: buyCurr,
-          restockUnitCost: uCost,
+          saleCurrency: restockCurrency,
+          restockCurrency,
+          restockTotalLotCost: restockCostMode === 'total_lot' ? bulkLotCost : undefined,
+          restockUnitCost: restockCostMode === 'unit' ? uCost : undefined,
           restockExtraCost: xCost,
+          updatedSalePricesByCurrency,
+          updatedTransferSalePricesByCurrency,
           date: saleDate,
           monthKey: saleDate.slice(0, 7) || monthKey,
-          paymentMethod: saleMethod,
+          paymentMethod:
+            saleCollectionMode === 'transferencia' ? 'transferencia' : 'efectivo',
+          paymentCollectionMode: saleCollectionMode,
+          efectivoPortionInSaleCurrency:
+            saleCollectionMode === 'split' ? splitEf : undefined,
+          transferenciaPortionInSaleCurrency:
+            saleCollectionMode === 'split' ? splitTr : undefined,
           creditToLedger: saleCreditLedger,
           note: saleNote.trim() || undefined,
         });
       } else {
         const unitPrice = round2(Math.max(0, parseFloat(saleUnitPriceStr) || 0));
-        const totalInSaleCurr = round2(units * unitPrice);
+        const splitEf = round2(Math.max(0, parseFloat(saleSplitEfStr) || 0));
+        const splitTr = round2(Math.max(0, parseFloat(saleSplitTrStr) || 0));
+        const totalInSaleCurr =
+          saleCollectionMode === 'split' && splitEf + splitTr > 0
+            ? round2(splitEf + splitTr)
+            : round2(units * unitPrice);
         if (totalInSaleCurr <= 0) return;
         const customRate = parseFloat(saleCustomRateStr) || 0;
 
@@ -674,12 +892,19 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
           productId: saleProductId,
           unitsCount: units,
           saleCurrency,
-          unitPriceInSaleCurrency: unitPrice,
+          unitPriceInSaleCurrency:
+            units > 0 ? round2(totalInSaleCurr / units) : unitPrice,
           amountInSaleCurrency: totalInSaleCurr,
           exchangeRateUsed: customRate > 0 ? customRate : undefined,
           date: saleDate,
           monthKey: saleDate.slice(0, 7) || monthKey,
-          paymentMethod: saleMethod,
+          paymentMethod:
+            saleCollectionMode === 'transferencia' ? 'transferencia' : 'efectivo',
+          paymentCollectionMode: saleCollectionMode,
+          efectivoPortionInSaleCurrency:
+            saleCollectionMode === 'split' ? splitEf : undefined,
+          transferenciaPortionInSaleCurrency:
+            saleCollectionMode === 'split' ? splitTr : undefined,
           creditToLedger: saleCreditLedger,
           note: saleNote.trim() || undefined,
         });
@@ -982,18 +1207,42 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
 
                       return (
                         <div key={sCurr} className="merch-sale-price-item">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns:
+                                salePriceCurrs.length > 1
+                                  ? 'auto minmax(0, 1fr) minmax(0, 1fr) auto'
+                                  : 'auto minmax(0, 1fr) minmax(0, 1fr)',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
                             <span className="context-currency-pill">{sCurr}</span>
                             <input
                               type="number"
                               step="0.01"
                               min="0"
                               className="neon-input mono-input"
-                              style={{ padding: '6px 9px', fontSize: '0.84rem' }}
-                              placeholder={`Precio venta (${sOpt.symbol})`}
+                              style={{ padding: '6px 9px', fontSize: '0.82rem' }}
+                              placeholder={`Efectivo (${sOpt.symbol})`}
+                              title={`Precio unitario en Efectivo (${sCurr})`}
                               value={rawP}
                               onChange={(e) =>
                                 updateDraftSalePrice(setter, d.id, sCurr, e.target.value)
+                              }
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              className="neon-input mono-input"
+                              style={{ padding: '6px 9px', fontSize: '0.82rem' }}
+                              placeholder={`Transf. opc. (${sOpt.symbol})`}
+                              title={`Precio diferenciado opcional por Transferencia (${sCurr})`}
+                              value={d.transferSalePrices?.[sCurr] || ''}
+                              onChange={(e) =>
+                                updateDraftTransferPrice(setter, d.id, sCurr, e.target.value)
                               }
                             />
                             {salePriceCurrs.length > 1 && (
@@ -1034,6 +1283,35 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                       );
                     })}
                   </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginTop: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      Recargo % automático por Transferencia (si no fijaste precio Transf.):
+                    </span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      className="neon-input mono-input"
+                      style={{ width: '92px', padding: '4px 8px', fontSize: '0.8rem' }}
+                      placeholder="0 %"
+                      value={d.transferSurchargeStr || ''}
+                      onChange={(e) =>
+                        updateDraftField(setter, d.id, {
+                          transferSurchargeStr: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
                 </div>
               </div>
             );
@@ -1045,11 +1323,45 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
 
   const merchCount = analytics.items.filter((i) => i.isMerchandise).length;
   const generalCount = analytics.items.filter((i) => !i.isMerchandise).length;
-  const activeCount = analytics.items.filter((i) => i.investment.active).length;
+  const activeCount = analytics.items.filter((i) => i.activeValueInPlay > 0 || i.investment.active).length;
   const profitableCount = analytics.items.filter((i) => i.netProfitLoss > 0.009).length;
 
   return (
     <div>
+      {budgetRuleAnalytics && budgetRuleAnalytics.incomeBase > 0 && (
+        <div className="future-rule-mini-strip" style={{ marginBottom: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="budget-rule-badge cyan">
+              Meta {budgetRuleAnalytics.config.futurePct}% del mes (Ahorro + Inversión)
+            </span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Cuota sugerida para Invertir:{' '}
+              <strong className="mono text-cyan">
+                {formatMoney(budgetRuleAnalytics.targetFutureInvestments, currencySymbol)}
+              </strong>{' '}
+              · Invertido este mes:{' '}
+              <strong className="mono text-emerald">
+                {formatMoney(budgetRuleAnalytics.actualFutureInvestments, currencySymbol)}
+              </strong>{' '}
+              (+ {formatMoney(budgetRuleAnalytics.actualFutureSavings, currencySymbol)} en
+              Alcancías)
+            </span>
+          </div>
+
+          {onNavigateEnvelopeRule && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '4px 9px', fontSize: '0.74rem' }}
+              onClick={onNavigateEnvelopeRule}
+            >
+              Ver regla {budgetRuleAnalytics.config.needsPct}/{budgetRuleAnalytics.config.wantsPct}/
+              {budgetRuleAnalytics.config.futurePct}%
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 1. 4-Card Summary Row (no redundant inner header) */}
       <div className="debts-kpi-grid" style={{ marginBottom: '16px' }}>
         <div className="neon-card">
@@ -1689,6 +2001,14 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                                     <span className="mono">
                                       {formatMoney(proj.unitSalePrice, sSym)}
                                     </span>
+                                    {proj.transferUnitSalePrice !== undefined && (
+                                      <span className="text-violet">
+                                        {' · '}Transf.:{' '}
+                                        <strong className="mono">
+                                          {formatMoney(proj.transferUnitSalePrice, sSym)}
+                                        </strong>
+                                      </span>
+                                    )}
                                     {proj.rateAvailable && (
                                       <>
                                         {' · '}
@@ -1743,6 +2063,28 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                                         `${formatMoney(v, findCurrencyOption(c).symbol)} ${c}`
                                     )
                                     .join(' · ')}
+                                </span>
+                              )}
+                              {pm.collectedEfectivoInPortfolioCurrency > 0 && (
+                                <span>
+                                  Efec:{' '}
+                                  <strong className="mono text-emerald">
+                                    {formatMoney(
+                                      pm.collectedEfectivoInPortfolioCurrency,
+                                      currencySymbol
+                                    )}
+                                  </strong>
+                                </span>
+                              )}
+                              {pm.collectedTransferenciaInPortfolioCurrency > 0 && (
+                                <span>
+                                  Transf.:{' '}
+                                  <strong className="mono text-violet">
+                                    {formatMoney(
+                                      pm.collectedTransferenciaInPortfolioCurrency,
+                                      currencySymbol
+                                    )}
+                                  </strong>
                                 </span>
                               )}
                             </div>
@@ -1972,10 +2314,18 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                                     {prodName}
                                   </strong>
                                 )}
-                                {ev.creditedToLedger && ev.paymentMethod && (
+                                {(ev.paymentCollectionMode || ev.paymentMethod) && (
                                   <span className="inv-ev-ledger-chip">
-                                    Libro Diario ({ev.linkedCurrencyCode || currencyCode}) ·{' '}
-                                    {getPaymentMethodLabel(ev.paymentMethod)}
+                                    {ev.creditedToLedger
+                                      ? `Libro Diario (${ev.linkedCurrencyCode || currencyCode}) · `
+                                      : ''}
+                                    {ev.paymentCollectionMode === 'split'
+                                      ? 'Mixto (Efec + Transf)'
+                                      : getPaymentMethodLabel(
+                                          ev.paymentCollectionMode === 'transferencia'
+                                            ? 'transferencia'
+                                            : ev.paymentMethod || 'efectivo'
+                                        )}
                                   </span>
                                 )}
                               </div>
@@ -2111,15 +2461,41 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: '12px' }}>
                 <div>
-                  <label className="field-label">Cantidad de unidades</label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '6px',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    <label className="field-label" style={{ margin: 0 }}>
+                      {saleActionKind === 'product_restock'
+                        ? 'Unidades reales de este lote'
+                        : 'Cantidad de unidades'}
+                    </label>
+                    {saleActionKind === 'product_restock' && (
+                      <button
+                        type="button"
+                        className="quick-preset-add-trigger"
+                        style={{ padding: '2px 7px', fontSize: '0.7rem' }}
+                        onClick={() => setShowPackCalc((v) => !v)}
+                        title="Calcular automáticamente si compraste por cajas, paquetes o sacos variables"
+                      >
+                        <Boxes size={11} /> {showPackCalc ? 'Ocultar cajas' : 'Por cajas/paq.'}
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     step="0.01"
                     min="0.01"
                     required
                     autoFocus
+                    placeholder={saleActionKind === 'product_restock' ? 'Ej. 18, 27.5, 40...' : '1'}
                     className="neon-input mono-input"
                     value={saleUnitsStr}
                     onChange={(e) => setSaleUnitsStr(e.target.value)}
@@ -2138,39 +2514,154 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                 </div>
               </div>
 
+              {/* Calculadora opcional de Cajas / Paquetes Variables al reabastecer */}
+              {saleActionKind === 'product_restock' && showPackCalc && (
+                <div className="split-payment-box" style={{ marginBottom: 0 }}>
+                  <div>
+                    <label className="field-label">Cant. paquetes / cajas</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="neon-input mono-input"
+                      placeholder="Ej. 3"
+                      value={packCountStr}
+                      onChange={(e) =>
+                        applyPackCalculation(e.target.value, unitsPerPackStr, looseUnitsStr)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Uds por paquete</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="neon-input mono-input"
+                      placeholder="Ej. 12"
+                      value={unitsPerPackStr}
+                      onChange={(e) =>
+                        applyPackCalculation(packCountStr, e.target.value, looseUnitsStr)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">+ Sueltas extra</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="neon-input mono-input"
+                      placeholder="0"
+                      value={looseUnitsStr}
+                      onChange={(e) =>
+                        applyPackCalculation(packCountStr, unitsPerPackStr, e.target.value)
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
               {saleActionKind === 'product_restock' && (() => {
                 const selMetric = saleModalPos.productsMetrics.find(
                   (m) => m.product.id === saleProductId
                 );
-                const buyCurr = selMetric?.product.purchaseCurrency || currencyCode;
+                const buyCurr = restockCurrency || selMetric?.product.purchaseCurrency || currencyCode;
                 const buySym = findCurrencyOption(buyCurr).symbol;
                 const addUnits = Math.max(0, parseFloat(saleUnitsStr) || 0);
                 const uCost = Math.max(0, parseFloat(restockUnitCostStr) || 0);
+                const bulkCost = Math.max(0, parseFloat(restockTotalLotStr) || 0);
                 const xCost = Math.max(0, parseFloat(restockExtraCostStr) || 0);
-                const lotTotal = round2(addUnits * uCost + xCost);
+                const merchCost =
+                  restockCostMode === 'total_lot' ? bulkCost : round2(addUnits * uCost);
+                const lotTotal = round2(merchCost + xCost);
+                const impliedUnitCost =
+                  addUnits > 0 ? round2(lotTotal / addUnits) : 0;
                 const nextStock = round2((selMetric?.unitsRemaining || 0) + addUnits);
 
                 return (
                   <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="field-label">
-                          Costo unitario de este lote ({buySym} {buyCurr})
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          required
-                          className="neon-input mono-input"
-                          placeholder="0.00"
-                          value={restockUnitCostStr}
-                          onChange={(e) => setRestockUnitCostStr(e.target.value)}
-                        />
+                    {/* Moneda en la que compraste este lote */}
+                    <div>
+                      <label className="field-label">¿En qué moneda pagaste este lote?</label>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {quickSaleCurrencies.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            className={`btn btn-sm ${
+                              restockCurrency === c ? 'btn-cyan' : 'btn-ghost'
+                            }`}
+                            onClick={() => setRestockCurrency(c)}
+                          >
+                            {c}
+                          </button>
+                        ))}
                       </div>
+                    </div>
+
+                    {/* Selector: Costo Unitario vs Costo Total del Bulto Variable */}
+                    <div className="type-switch" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                      <button
+                        type="button"
+                        className={`type-switch-btn ${
+                          restockCostMode === 'unit' ? 'active-income' : ''
+                        }`}
+                        style={{ justifyContent: 'center' }}
+                        onClick={() => setRestockCostMode('unit')}
+                      >
+                        Por Costo Unitario
+                      </button>
+                      <button
+                        type="button"
+                        className={`type-switch-btn ${
+                          restockCostMode === 'total_lot' ? 'active-transfer' : ''
+                        }`}
+                        style={{ justifyContent: 'center' }}
+                        onClick={() => setRestockCostMode('total_lot')}
+                      >
+                        Por Costo Total del Bulto
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      {restockCostMode === 'unit' ? (
+                        <div>
+                          <label className="field-label">
+                            Costo por unidad ({buySym} {buyCurr})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            required
+                            className="neon-input mono-input"
+                            placeholder="0.00"
+                            value={restockUnitCostStr}
+                            onChange={(e) => setRestockUnitCostStr(e.target.value)}
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="field-label">
+                            Total pagado por el bulto ({buySym} {buyCurr})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            required
+                            className="neon-input mono-input"
+                            placeholder="Ej. 140.00"
+                            value={restockTotalLotStr}
+                            onChange={(e) => setRestockTotalLotStr(e.target.value)}
+                          />
+                        </div>
+                      )}
+
                       <div>
                         <label className="field-label">
-                          Gastos extra del lote ({buySym}) (Opcional)
+                          Gastos extra del lote ({buySym}) (Opc.)
                         </label>
                         <input
                           type="number"
@@ -2187,19 +2678,168 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                     {lotTotal > 0 && (
                       <div className="merch-cost-summary-strip">
                         <span>
-                          Costo del nuevo lote:{' '}
+                          Total lote:{' '}
                           <strong className="mono text-cyan">
                             {formatMoney(lotTotal, buySym)} {buyCurr}
-                          </strong>
+                          </strong>{' '}
+                          {addUnits > 0 && (
+                            <small>
+                              ({formatMoney(impliedUnitCost, buySym)}/{selMetric?.product.unitLabel || 'ud'})
+                            </small>
+                          )}
                         </span>
                         <span>
-                          Nuevo stock disponible:{' '}
+                          Nuevo stock:{' '}
                           <strong className="mono text-emerald">
                             {nextStock} {selMetric?.product.unitLabel || 'uds'}
                           </strong>
                         </span>
                       </div>
                     )}
+
+                    {/* Forma de pago de este reabastecimiento */}
+                    <div>
+                      <label className="field-label">¿Cómo pagaste esta recompra?</label>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            saleCollectionMode === 'efectivo' ? 'btn-emerald' : 'btn-ghost'
+                          }`}
+                          style={{ flex: 1 }}
+                          onClick={() => handleSelectCollectionMode('efectivo')}
+                        >
+                          <Banknote size={14} /> Efectivo
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            saleCollectionMode === 'transferencia' ? 'btn-violet' : 'btn-ghost'
+                          }`}
+                          style={{ flex: 1 }}
+                          onClick={() => handleSelectCollectionMode('transferencia')}
+                        >
+                          <Smartphone size={14} /> Transferencia
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            saleCollectionMode === 'split' ? 'btn-cyan' : 'btn-ghost'
+                          }`}
+                          style={{ flex: 1 }}
+                          onClick={() => handleSelectCollectionMode('split')}
+                        >
+                          <Sparkles size={14} /> Mixto
+                        </button>
+                      </div>
+                    </div>
+
+                    {saleCollectionMode === 'split' && (
+                      <div className="split-payment-box" style={{ marginBottom: 0 }}>
+                        <div>
+                          <label className="field-label" style={{ color: 'var(--neon-emerald)' }}>
+                            Efectivo ({buySym})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            className="neon-input mono-input"
+                            placeholder="0.00"
+                            value={saleSplitEfStr}
+                            onChange={(e) => {
+                              const ef = Math.max(0, parseFloat(e.target.value) || 0);
+                              setSaleSplitEfStr(e.target.value);
+                              if (lotTotal > 0 && ef <= lotTotal) {
+                                setSaleSplitTrStr(String(round2(lotTotal - ef)));
+                              }
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="field-label" style={{ color: 'var(--neon-violet)' }}>
+                            Transferencia ({buySym})
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            className="neon-input mono-input"
+                            placeholder="0.00"
+                            value={saleSplitTrStr}
+                            onChange={(e) => setSaleSplitTrStr(e.target.value)}
+                          />
+                        </div>
+                        <div className="split-payment-total">
+                          <span className="field-label">Suma</span>
+                          <strong className="mono text-cyan">
+                            {formatMoney(
+                              round2(
+                                (parseFloat(saleSplitEfStr) || 0) +
+                                  (parseFloat(saleSplitTrStr) || 0)
+                              ),
+                              buySym
+                            )}
+                          </strong>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Actualizar precios de venta si cambió el costo del lote */}
+                    <div className="inv-ledger-credit-box">
+                      <div
+                        className="neon-switch"
+                        onClick={() => setUpdatePricesOnRestock((v) => !v)}
+                        role="switch"
+                        aria-checked={updatePricesOnRestock}
+                      >
+                        <div className={`switch-track ${updatePricesOnRestock ? 'on' : ''}`}>
+                          <div className="switch-thumb" />
+                        </div>
+                        <span>
+                          Ajustar precio de venta ({saleCurrency}) con este nuevo lote
+                        </span>
+                      </div>
+
+                      {updatePricesOnRestock && (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: '10px',
+                            marginTop: '10px',
+                          }}
+                        >
+                          <div>
+                            <label className="field-label">
+                              Nuevo precio Efectivo ({saleCurrency})
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              className="neon-input mono-input"
+                              value={restockNewSalePriceStr}
+                              onChange={(e) => setRestockNewSalePriceStr(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className="field-label">
+                              Nuevo precio Transf. ({saleCurrency})
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              className="neon-input mono-input"
+                              placeholder="Opcional"
+                              value={restockNewTransferPriceStr}
+                              onChange={(e) => setRestockNewTransferPriceStr(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
 
                     <div className="inv-ledger-credit-box">
                       <div
@@ -2213,34 +2853,15 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                         </div>
                         <span>
                           Descontar esta recompra de mi Libro Diario en{' '}
-                          <strong>{buyCurr}</strong>
+                          <strong>{buyCurr}</strong> (
+                          {saleCollectionMode === 'split'
+                            ? 'Mixto: Efec + Transf'
+                            : saleCollectionMode === 'transferencia'
+                              ? 'Por Transferencia'
+                              : 'En Efectivo'}
+                          )
                         </span>
                       </div>
-
-                      {saleCreditLedger && (
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${
-                              saleMethod === 'efectivo' ? 'btn-emerald' : 'btn-ghost'
-                            }`}
-                            style={{ flex: 1 }}
-                            onClick={() => setSaleMethod('efectivo')}
-                          >
-                            <Banknote size={14} /> Efectivo ({buyCurr})
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${
-                              saleMethod === 'transferencia' ? 'btn-violet' : 'btn-ghost'
-                            }`}
-                            style={{ flex: 1 }}
-                            onClick={() => setSaleMethod('transferencia')}
-                          >
-                            <Smartphone size={14} /> Transferencia ({buyCurr})
-                          </button>
-                        </div>
-                      )}
                     </div>
                   </>
                 );
@@ -2248,6 +2869,43 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
 
               {saleActionKind === 'product_sale' && (
                 <>
+                  {/* Selector SIEMPRE VISIBLE: Efectivo, Transferencia o Mixto */}
+                  <div>
+                    <label className="field-label">¿Cómo te pagaron esta venta?</label>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${
+                          saleCollectionMode === 'efectivo' ? 'btn-emerald' : 'btn-ghost'
+                        }`}
+                        style={{ flex: 1 }}
+                        onClick={() => handleSelectCollectionMode('efectivo')}
+                      >
+                        <Banknote size={14} /> Efectivo
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${
+                          saleCollectionMode === 'transferencia' ? 'btn-violet' : 'btn-ghost'
+                        }`}
+                        style={{ flex: 1 }}
+                        onClick={() => handleSelectCollectionMode('transferencia')}
+                      >
+                        <Smartphone size={14} /> Transferencia
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${
+                          saleCollectionMode === 'split' ? 'btn-cyan' : 'btn-ghost'
+                        }`}
+                        style={{ flex: 1 }}
+                        onClick={() => handleSelectCollectionMode('split')}
+                      >
+                        <Sparkles size={14} /> Mixto (Efec + Transf)
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Multi-Currency Sale Selector */}
                   <div>
                     <label className="field-label">¿En qué moneda cobraste esta venta?</label>
@@ -2277,18 +2935,46 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                     <div>
                       <label className="field-label">
                         Precio unitario cobrado ({findCurrencyOption(saleCurrency).symbol}{' '}
-                        {saleCurrency})
+                        {saleCurrency} ·{' '}
+                        {saleCollectionMode === 'transferencia'
+                          ? 'Transferencia'
+                          : saleCollectionMode === 'split'
+                            ? 'Base Mixto'
+                            : 'Efectivo'}
+                        )
                       </label>
                       <input
                         type="number"
                         step="0.01"
                         min="0.01"
-                        required
+                        required={saleCollectionMode !== 'split'}
                         className="neon-input mono-input"
                         placeholder="0.00"
                         value={saleUnitPriceStr}
-                        onChange={(e) => setSaleUnitPriceStr(e.target.value)}
+                        onChange={(e) => {
+                          setSaleUnitPriceStr(e.target.value);
+                          if (saleCollectionMode === 'split') {
+                            const u = Math.max(0, parseFloat(saleUnitsStr) || 0);
+                            const p = Math.max(0, parseFloat(e.target.value) || 0);
+                            const tot = round2(u * p);
+                            if (tot > 0) {
+                              const ef = Math.min(tot, Math.max(0, parseFloat(saleSplitEfStr) || 0));
+                              setSaleSplitTrStr(String(round2(tot - ef)));
+                            }
+                          }
+                        }}
                       />
+                      {liveSaleSummary?.isCustomTransferPrice && (
+                        <div
+                          style={{
+                            fontSize: '0.72rem',
+                            color: 'var(--neon-violet)',
+                            marginTop: '3px',
+                          }}
+                        >
+                          Precio diferenciado por Transferencia cargado automáticamente (editable).
+                        </div>
+                      )}
                     </div>
 
                     {saleCurrency !== currencyCode && (
@@ -2301,13 +2987,73 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                           step="0.01"
                           min="0"
                           className="neon-input mono-input"
-                          placeholder="Usa tasa guardada"
+                          placeholder={
+                            saleCollectionMode === 'transferencia'
+                              ? 'Usa tasa Transferencia'
+                              : 'Usa tasa Efectivo'
+                          }
                           value={saleCustomRateStr}
                           onChange={(e) => setSaleCustomRateStr(e.target.value)}
                         />
                       </div>
                     )}
                   </div>
+
+                  {/* Desglose cuando la venta es Mixta (Efectivo + Transferencia) */}
+                  {saleCollectionMode === 'split' && (
+                    <div className="split-payment-box" style={{ marginBottom: 0 }}>
+                      <div>
+                        <label className="field-label" style={{ color: 'var(--neon-emerald)' }}>
+                          Cobrado en Efectivo ({findCurrencyOption(saleCurrency).symbol})
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="neon-input mono-input"
+                          placeholder="0.00"
+                          value={saleSplitEfStr}
+                          onChange={(e) => {
+                            const ef = Math.max(0, parseFloat(e.target.value) || 0);
+                            setSaleSplitEfStr(e.target.value);
+                            const baseTot = round2(
+                              (parseFloat(saleUnitsStr) || 0) *
+                                (parseFloat(saleUnitPriceStr) || 0)
+                            );
+                            if (baseTot > 0 && ef <= baseTot) {
+                              setSaleSplitTrStr(String(round2(baseTot - ef)));
+                            }
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label className="field-label" style={{ color: 'var(--neon-violet)' }}>
+                          Cobrado en Transf. ({findCurrencyOption(saleCurrency).symbol})
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="neon-input mono-input"
+                          placeholder="0.00"
+                          value={saleSplitTrStr}
+                          onChange={(e) => setSaleSplitTrStr(e.target.value)}
+                        />
+                      </div>
+                      <div className="split-payment-total">
+                        <span className="field-label">Total Venta</span>
+                        <strong className="mono text-emerald">
+                          {formatMoney(
+                            round2(
+                              (parseFloat(saleSplitEfStr) || 0) +
+                                (parseFloat(saleSplitTrStr) || 0)
+                            ),
+                            findCurrencyOption(saleCurrency).symbol
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
 
                   {liveSaleSummary && liveSaleSummary.totalInSaleCurr > 0 && (
                     <div className="merch-cost-summary-strip">
@@ -2346,34 +3092,15 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                       </div>
                       <span>
                         Sumar este cobro automáticamente a mi Libro Diario en{' '}
-                        <strong>{saleCurrency}</strong>
+                        <strong>{saleCurrency}</strong> (
+                        {saleCollectionMode === 'split'
+                          ? 'Dividido en Efectivo + Transferencia'
+                          : saleCollectionMode === 'transferencia'
+                            ? 'Por Transferencia'
+                            : 'En Efectivo'}
+                        )
                       </span>
                     </div>
-
-                    {saleCreditLedger && (
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${
-                            saleMethod === 'efectivo' ? 'btn-emerald' : 'btn-ghost'
-                          }`}
-                          style={{ flex: 1 }}
-                          onClick={() => setSaleMethod('efectivo')}
-                        >
-                          <Banknote size={14} /> Efectivo ({saleCurrency})
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${
-                            saleMethod === 'transferencia' ? 'btn-violet' : 'btn-ghost'
-                          }`}
-                          style={{ flex: 1 }}
-                          onClick={() => setSaleMethod('transferencia')}
-                        >
-                          <Smartphone size={14} /> Transferencia ({saleCurrency})
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </>
               )}
@@ -2414,7 +3141,9 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                     ? 'Guardando...'
                     : saleActionKind === 'product_sale'
                       ? 'Confirmar Venta'
-                      : 'Registrar Merma'}
+                      : saleActionKind === 'product_restock'
+                        ? 'Confirmar Reabastecimiento'
+                        : 'Registrar Merma'}
                 </button>
               </div>
             </form>

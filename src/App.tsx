@@ -5,6 +5,7 @@ import {
   Banknote,
   Bell,
   BookOpen,
+  Check,
   CreditCard,
   Edit3,
   HardDrive,
@@ -12,6 +13,7 @@ import {
   Layers,
   LogOut,
   Menu,
+  Palette,
   PieChart,
   PiggyBank,
   Plus,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   computeAllTimeInvestmentTotals,
+  computeBudgetRuleAnalytics,
   computeDebtAnalytics,
   computeMonthSummary,
   computeSmartReminders,
@@ -38,7 +41,7 @@ import {
   canStartDemo,
   getActiveWorkspace,
 } from '../shared/ledgerCore';
-import { AppDatabase, PaymentMethod } from '../shared/types';
+import { AppDatabase, AppThemeId, PaymentMethod } from '../shared/types';
 import { DesktopInfo, api } from './api';
 import { AdjustBalanceModal } from './components/AdjustBalanceModal';
 import { CurrencyExchangeTab } from './components/CurrencyExchangeTab';
@@ -52,6 +55,12 @@ import { ReportsTab } from './components/ReportsTab';
 import { SalaryQuickModal } from './components/SalaryQuickModal';
 import { SavingsGoalsTab } from './components/SavingsGoalsTab';
 import { formatMoney } from './utils/format';
+import {
+  APP_THEMES,
+  applyDocumentTheme,
+  getInitialStoredTheme,
+  getThemeDefinition,
+} from './utils/themes';
 
 export type ActiveTab =
   | 'ledger'
@@ -113,7 +122,18 @@ export const App: React.FC = () => {
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [confirmTopDemoExit, setConfirmTopDemoExit] = useState(false);
   const [dismissedReminders, setDismissedReminders] = useState(false);
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    applyDocumentTheme(getInitialStoredTheme());
+  }, []);
+
+  useEffect(() => {
+    if (db?.profile?.themeId) {
+      applyDocumentTheme(db.profile.themeId);
+    }
+  }, [db?.profile?.themeId]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -202,6 +222,16 @@ export const App: React.FC = () => {
     if (!activeWorkspace || !activeMonth) return null;
     return computeMonthSummary(activeMonth, activeWorkspace.investments);
   }, [activeWorkspace, activeMonth]);
+
+  const budgetRuleAnalytics = useMemo(() => {
+    if (!activeWorkspace || !activeMonth || !summary) return null;
+    return computeBudgetRuleAnalytics(
+      activeWorkspace,
+      activeMonth,
+      summary,
+      db?.profile?.budgetRule
+    );
+  }, [activeWorkspace, activeMonth, summary, db?.profile?.budgetRule]);
 
   const allTimeInvestmentTotals = useMemo(() => {
     if (!activeWorkspace) return {};
@@ -591,6 +621,87 @@ export const App: React.FC = () => {
                 }
               }}
             />
+
+            {/* Selector de Tema Visual (Neon Default + Clásicos + Populares) */}
+            <div className="theme-picker-wrap no-print">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost theme-trigger-btn"
+                onClick={() => setIsThemeMenuOpen((v) => !v)}
+                title={`Tema activo: ${getThemeDefinition(db.profile.themeId).name} (Clic para cambiar)`}
+              >
+                <Palette size={15} className="text-cyan" />
+                <span className="theme-trigger-label">
+                  {getThemeDefinition(db.profile.themeId).name}
+                </span>
+              </button>
+
+              {isThemeMenuOpen && (
+                <>
+                  <div
+                    className="theme-popover-backdrop"
+                    onClick={() => setIsThemeMenuOpen(false)}
+                  />
+                  <div className="theme-popover-panel">
+                    <div className="theme-popover-head">
+                      <strong>Apariencia / Tema Visual</strong>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => setIsThemeMenuOpen(false)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+
+                    {[
+                      { group: 'default', label: 'Predeterminado' },
+                      { group: 'classic', label: 'Clásicos (Claro / Oscuro / Mixto)' },
+                      { group: 'popular', label: 'Más Populares en la Red' },
+                    ].map((grp) => (
+                      <div key={grp.group} className="theme-group-block">
+                        <div className="theme-group-caption">{grp.label}</div>
+                        {APP_THEMES.filter((t) => t.group === grp.group).map((themeOpt) => {
+                          const isSelected =
+                            (db.profile.themeId || 'neon') === themeOpt.id;
+                          return (
+                            <button
+                              key={themeOpt.id}
+                              type="button"
+                              className={`theme-option-row ${isSelected ? 'selected' : ''}`}
+                              onClick={async () => {
+                                applyDocumentTheme(themeOpt.id);
+                                setIsThemeMenuOpen(false);
+                                const next = await api.updateProfile({
+                                  themeId: themeOpt.id as AppThemeId,
+                                });
+                                setDb(next);
+                                showToast(`Tema aplicado: ${themeOpt.name}`);
+                              }}
+                            >
+                              <div className="theme-swatches">
+                                {themeOpt.swatches.map((hex, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="theme-swatch-dot"
+                                    style={{ background: hex }}
+                                  />
+                                ))}
+                              </div>
+                              <div className="theme-option-info">
+                                <span className="theme-option-name">{themeOpt.name}</span>
+                                <span className="theme-option-sub">{themeOpt.subtitle}</span>
+                              </div>
+                              {isSelected && <Check size={14} className="text-emerald" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
@@ -817,11 +928,12 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'envelopes' && (
+          {activeTab === 'envelopes' && budgetRuleAnalytics && (
             <EnvelopesTab
               month={activeMonth}
               previousMonthKey={previousMonthKey}
               summary={summary}
+              budgetRuleAnalytics={budgetRuleAnalytics}
               investments={activeWorkspace.investments}
               customHogarCategories={customHogarCategories}
               currencySymbol={currencySymbol}
@@ -830,6 +942,11 @@ export const App: React.FC = () => {
                 const next = await api.updateMonthPlan(activeMonth.monthKey, payload);
                 setDb(next);
                 showToast(`División de sobres (${currencyCode}) guardada`);
+              }}
+              onUpdateBudgetRule={async (patch) => {
+                const next = await api.updateProfile({ budgetRule: patch });
+                setDb(next);
+                showToast('Regla de presupuesto actualizada');
               }}
               onUpdateCustomHogarCategories={async (nextCategories) => {
                 const next = await api.updateProfile({
@@ -852,6 +969,7 @@ export const App: React.FC = () => {
                 );
               }}
               onNavigateInvestments={() => handleNavigateTab('investments')}
+              onNavigateTab={(t) => handleNavigateTab(t)}
             />
           )}
 
@@ -925,6 +1043,8 @@ export const App: React.FC = () => {
               monthsMap={activeWorkspace.months}
               investments={activeWorkspace.investments}
               summary={summary}
+              budgetRuleAnalytics={budgetRuleAnalytics || undefined}
+              onNavigateEnvelopeRule={() => handleNavigateTab('envelopes')}
               allTimeTotals={allTimeInvestmentTotals}
               currencySymbol={currencySymbol}
               onCreateInvestment={async (payload) => {
@@ -1005,6 +1125,8 @@ export const App: React.FC = () => {
               currencyCode={currencyCode}
               currencySymbol={currencySymbol}
               goals={activeWorkspace.savingsGoals || []}
+              budgetRuleAnalytics={budgetRuleAnalytics || undefined}
+              onNavigateEnvelopeRule={() => handleNavigateTab('envelopes')}
               onCreateGoal={async (payload) => {
                 const next = await api.createSavingsGoal({
                   ...payload,
@@ -1046,6 +1168,8 @@ export const App: React.FC = () => {
               month={activeMonth}
               summary={summary}
               customHogarCategories={customHogarCategories}
+              exchangeRates={db.exchangeControl?.rates || {}}
+              budgetRuleConfig={db.profile.budgetRule}
             />
           )}
 

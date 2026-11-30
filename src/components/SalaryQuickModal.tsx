@@ -146,7 +146,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
           <div
             style={{
               padding: '12px 14px',
-              background: 'rgba(8, 12, 23, 0.78)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               border: '1px solid var(--border-subtle)',
             }}
@@ -229,8 +229,8 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
               gap: '12px',
               padding: '12px 14px',
               borderRadius: '10px',
-              background: 'rgba(0, 240, 255, 0.04)',
-              border: '1px solid rgba(0, 240, 255, 0.25)',
+              background: 'var(--neon-cyan-dim)',
+              border: '1px solid var(--border-cyan)',
             }}
           >
             <div>
@@ -289,7 +289,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
           <div
             style={{
               padding: '12px 14px',
-              background: 'rgba(8, 12, 23, 0.75)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               border: '1px solid var(--border-subtle)',
               display: 'flex',

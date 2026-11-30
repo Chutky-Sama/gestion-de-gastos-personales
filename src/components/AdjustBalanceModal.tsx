@@ -242,7 +242,7 @@ export const AdjustBalanceModal: React.FC<AdjustBalanceModalProps> = ({
 
           <div
             style={{
-              background: 'rgba(8, 12, 23, 0.9)',
+              background: 'var(--bg-elevated)',
               border: '1px solid var(--border-subtle)',
               borderRadius: '10px',
               padding: '12px 14px',

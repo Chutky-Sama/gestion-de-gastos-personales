@@ -58,15 +58,19 @@ export type InvestmentLiquidity =
 
 export type InvestmentMode = 'general' | 'merchandise';
 
+export type PaymentCollectionMode = 'efectivo' | 'transferencia' | 'split';
+
 export interface InvestmentProductItem {
   id: string;
   name: string;                       // Nombre del producto (ej. "Audífonos", "Cajas de Pollo")
   purchaseCurrency: string;           // Moneda de compra decidida por el usuario ('USD', 'CUP', 'MLC', 'EUR'...)
-  quantityBought: number;             // Cantidad comprada
+  quantityBought: number;             // Cantidad comprada acumulada
   unitLabel?: string;                 // Ej. "uds", "cajas", "lb", "paquetes"
-  unitPurchaseCost: number;           // Costo de compra por unidad (en purchaseCurrency)
-  extraCost: number;                  // Gasto extra del lote: transporte, envío, comisión (en purchaseCurrency)
-  salePricesByCurrency: Record<string, number>; // Precios de venta definidos en 1 o más monedas ({ CUP: 4500, USD: 14 })
+  unitPurchaseCost: number;           // Costo de compra ponderado por unidad (en purchaseCurrency)
+  extraCost: number;                  // Gasto extra acumulado: transporte, envío, comisión (en purchaseCurrency)
+  salePricesByCurrency: Record<string, number>; // Precios de venta base / Efectivo en 1 o más monedas ({ CUP: 4500, USD: 14 })
+  transferSalePricesByCurrency?: Record<string, number>; // Precios de venta diferenciados por Transferencia ({ CUP: 4850 })
+  transferSurchargePercent?: number;  // % de recargo opcional al vender por Transferencia si no se fijó precio distinto
   notes?: string;
   createdAt: string;
 }
@@ -76,9 +80,9 @@ export type InvestmentEventKind =
   | 'capital_withdraw'  // (+) Recuperación / retiro de capital
   | 'loss_writeoff'     // (-) Pérdida / merma monetaria
   | 'valuation_sync'    // (=) Actualización manual del valor actual estimado
-  | 'product_sale'      // (+) Venta de N unidades de un producto (soporta cobro en cualquier moneda)
+  | 'product_sale'      // (+) Venta de N unidades de un producto (Efectivo, Transferencia o Mixto)
   | 'product_shrinkage' // (-) Baja / merma de N unidades (rotura, vencimiento, consumo propio)
-  | 'product_restock';  // (+) Reabastecimiento / compra de nuevo lote de N unidades
+  | 'product_restock';  // (+) Reabastecimiento / compra de nuevo lote de volumen variable
 
 export interface InvestmentEventRecord {
   id: string;
@@ -87,10 +91,14 @@ export interface InvestmentEventRecord {
   kind: InvestmentEventKind;
   amount: number; // Monto equivalente en la moneda de la cartera donde vive la inversión
   paymentMethod?: PaymentMethod;
+  paymentCollectionMode?: PaymentCollectionMode; // 'efectivo' | 'transferencia' | 'split'
+  efectivoPortionInSaleCurrency?: number;        // Monto en Efectivo (moneda de venta/recompra)
+  transferenciaPortionInSaleCurrency?: number;   // Monto en Transferencia (moneda de venta/recompra)
   creditedToLedger?: boolean;
   linkedCurrencyCode?: string; // Moneda de la libreta donde se registró el asiento real (ej. 'CUP' al vender en CUP)
   linkedMonthKey?: string;
   linkedEntryId?: string;
+  linkedSplitEntryId?: string; // Segundo asiento contable cuando la venta o recompra fue Mixta (Efectivo + Transferencia)
   // Campos opcionales cuando es venta, merma o recompra de productos (Compra-Venta)
   productId?: string;
   unitsCount?: number;
@@ -98,11 +106,15 @@ export interface InvestmentEventRecord {
   unitPriceInSaleCurrency?: number;
   amountInSaleCurrency?: number;
   exchangeRateUsed?: number; // Tasa CUP usada para equivalencia si saleCurrency !== moneda de cartera
-  restockUnitCost?: number;
-  restockExtraCost?: number;
+  restockCurrency?: string;  // Moneda en la que se pagó realmente este lote al reabastecer
+  restockTotalInRestockCurrency?: number;
+  restockUnitCost?: number;  // Costo unitario equivalente en purchaseCurrency del producto
+  restockExtraCost?: number; // Gasto extra equivalente en purchaseCurrency del producto
   prevQuantityBought?: number;
   prevUnitPurchaseCost?: number;
   prevExtraCost?: number;
+  prevSalePricesByCurrency?: Record<string, number>;
+  prevTransferSalePricesByCurrency?: Record<string, number>;
   note?: string;
 }
 
@@ -390,6 +402,32 @@ export interface ExchangeControlState {
   operations: ExchangeOperationRecord[];
 }
 
+export type AppThemeId =
+  | 'neon'
+  | 'classic-light'
+  | 'classic-dark'
+  | 'executive-mix'
+  | 'catppuccin-mocha'
+  | 'catppuccin-latte'
+  | 'dracula'
+  | 'nord'
+  | 'tokyo-night'
+  | 'gruvbox-dark';
+
+export type BudgetRuleDebtMode =
+  | 'in_needs'   // Base recomendada: Deudas en Necesidades (50%) para dejar el 20% puro a Ahorro + Inversiones
+  | 'in_future'  // Variante anglosajona: Abonos a Deudas cuentan dentro del 20% Futuro
+  | 'excluded';  // Separado: Deudas fuera del reparto porcentual
+
+export interface BudgetRuleConfig {
+  needsPct: number;                // Default 50
+  wantsPct: number;                // Default 30
+  futurePct: number;               // Default 20 (Ahorro + Inversiones)
+  savingsShareOfFuturePct: number; // Default 50 (Mitad Ahorro en Alcancías, mitad Inversiones)
+  includeCarryover: boolean;       // Botón para incluir/excluir el dinero acumulado del mes anterior
+  debtMode: BudgetRuleDebtMode;    // Default 'in_needs'
+}
+
 export interface UserProfile {
   ledgerName: string;
   currencyCode: string;     // Active currency code (e.g. 'CUP', 'USD')
@@ -400,6 +438,8 @@ export interface UserProfile {
   currentSalaryTransferencia: number;
   hasManutencionesDefault: boolean;
   customHogarCategories?: HogarCategoryDef[];
+  themeId?: AppThemeId;
+  budgetRule?: BudgetRuleConfig;
 }
 
 export interface AppDatabase {

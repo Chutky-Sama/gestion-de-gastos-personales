@@ -1,4 +1,5 @@
 import {
+  DEFAULT_BUDGET_RULE_CONFIG,
   DEFAULT_EXPECTED_ROI_PCT,
   DEFAULT_RISK_DRAWDOWN_PCT,
   computeAllTimeInvestmentTotals,
@@ -11,6 +12,7 @@ import {
   hasRealUserData,
   inferDefaultLiquidityByCategory,
   inferDefaultRiskByCategory,
+  normalizeBudgetRuleConfig,
   resolveMonthOpeningSplits,
   round2,
 } from './calculations';
@@ -18,6 +20,8 @@ import { findCurrencyOption } from './currencies';
 import { HogarCategoryDef } from './hogarCategories';
 import {
   AppDatabase,
+  AppThemeId,
+  BudgetRuleConfig,
   CurrencyLedgerWorkspace,
   DebtDefinition,
   DebtEventKind,
@@ -43,6 +47,7 @@ import {
   MonthAllocations,
   MonthRecord,
   MonthReflection,
+  PaymentCollectionMode,
   PaymentMethod,
   QuickExpensePreset,
   SavingsGoal,
@@ -176,6 +181,8 @@ export function createInitialDatabaseCore(opts?: {
       currentSalaryEfectivo: 0,
       currentSalaryTransferencia: 0,
       hasManutencionesDefault: false,
+      themeId: 'neon',
+      budgetRule: normalizeBudgetRuleConfig(),
     },
     investments: cupWs.investments,
     debts: cupWs.debts,
@@ -296,6 +303,10 @@ export function normalizeDatabaseCore(raw: Partial<AppDatabase>): AppDatabase {
   if (!Array.isArray(db.profile.customHogarCategories)) {
     db.profile.customHogarCategories = [];
   }
+  if (!db.profile.themeId) {
+    db.profile.themeId = 'neon';
+  }
+  db.profile.budgetRule = normalizeBudgetRuleConfig(db.profile.budgetRule);
 
   if (!Array.isArray(db.profile.enabledCurrencies) || db.profile.enabledCurrencies.length === 0) {
     const initialCodes = ['CUP', 'USD'];
@@ -516,9 +527,29 @@ export function applyUpdateProfile(
     currentSalary?: number;
     hasManutencionesDefault?: boolean;
     customHogarCategories?: HogarCategoryDef[];
+    themeId?: AppThemeId;
+    budgetRule?: Partial<BudgetRuleConfig>;
     syncMonthKey?: string;
   }
 ): AppDatabase {
+  if (payload.themeId) {
+    db.profile.themeId = payload.themeId;
+  }
+  if (payload.budgetRule && typeof payload.budgetRule === 'object') {
+    db.profile.budgetRule = normalizeBudgetRuleConfig({
+      ...(db.profile.budgetRule || DEFAULT_BUDGET_RULE_CONFIG),
+      ...payload.budgetRule,
+    });
+  }
+
+  // If ONLY themeId or budgetRule was updated, return early without triggering salary/demo mutations
+  const nonPreferenceKeys = Object.keys(payload).filter(
+    (k) => k !== 'themeId' && k !== 'budgetRule' && payload[k as keyof typeof payload] !== undefined
+  );
+  if (nonPreferenceKeys.length === 0) {
+    return syncActiveWorkspaceMirrors(db);
+  }
+
   if (Array.isArray(payload.customHogarCategories)) {
     db.profile.customHogarCategories = payload.customHogarCategories;
     lockDemoIfRealMutation(db);
@@ -1111,6 +1142,20 @@ function sanitizeProductItems(
           if (num > 0) cleanPrices[curr.toUpperCase()] = num;
         }
       }
+      const cleanTransferPrices: Record<string, number> = {};
+      if (
+        p.transferSalePricesByCurrency &&
+        typeof p.transferSalePricesByCurrency === 'object'
+      ) {
+        for (const [curr, val] of Object.entries(p.transferSalePricesByCurrency)) {
+          const num = round2(Math.max(0, Number(val) || 0));
+          if (num > 0) cleanTransferPrices[curr.toUpperCase()] = num;
+        }
+      }
+      const trSurcharge =
+        p.transferSurchargePercent !== undefined && Number(p.transferSurchargePercent) > 0
+          ? round2(Math.max(0, Number(p.transferSurchargePercent) || 0))
+          : undefined;
       return {
         id: typeof p.id === 'string' && p.id.trim() ? p.id.trim() : generateId(),
         name: p.name!.trim(),
@@ -1120,6 +1165,9 @@ function sanitizeProductItems(
         unitPurchaseCost: round2(Math.max(0, Number(p.unitPurchaseCost) || 0)),
         extraCost: round2(Math.max(0, Number(p.extraCost) || 0)),
         salePricesByCurrency: cleanPrices,
+        transferSalePricesByCurrency:
+          Object.keys(cleanTransferPrices).length > 0 ? cleanTransferPrices : undefined,
+        transferSurchargePercent: trSurcharge,
         notes: p.notes?.trim() || undefined,
         createdAt: p.createdAt || nowIso,
       };
@@ -1367,6 +1415,9 @@ export function applyRecordInvestmentEvent(
     date?: string;
     monthKey?: string;
     paymentMethod?: PaymentMethod;
+    paymentCollectionMode?: PaymentCollectionMode;
+    efectivoPortionInSaleCurrency?: number;
+    transferenciaPortionInSaleCurrency?: number;
     creditToLedger?: boolean;
     productId?: string;
     unitsCount?: number;
@@ -1374,8 +1425,12 @@ export function applyRecordInvestmentEvent(
     unitPriceInSaleCurrency?: number;
     amountInSaleCurrency?: number;
     exchangeRateUsed?: number;
+    restockCurrency?: string;
+    restockTotalLotCost?: number;
     restockUnitCost?: number;
     restockExtraCost?: number;
+    updatedSalePricesByCurrency?: Record<string, number>;
+    updatedTransferSalePricesByCurrency?: Record<string, number>;
     note?: string;
   }
 ): AppDatabase {
@@ -1389,8 +1444,17 @@ export function applyRecordInvestmentEvent(
       ? payload.date
       : getTodayDateString();
   const targetMk = payload.monthKey || dateStr.slice(0, 7) || getCurrentMonthKey();
+
+  const collectionMode: PaymentCollectionMode =
+    payload.paymentCollectionMode === 'split'
+      ? 'split'
+      : payload.paymentCollectionMode === 'transferencia' ||
+          payload.paymentMethod === 'transferencia'
+        ? 'transferencia'
+        : 'efectivo';
+
   const method: PaymentMethod =
-    payload.paymentMethod === 'transferencia' ? 'transferencia' : 'efectivo';
+    collectionMode === 'transferencia' ? 'transferencia' : 'efectivo';
 
   const unitsCount =
     payload.unitsCount !== undefined ? round2(Math.max(0, Number(payload.unitsCount) || 0)) : undefined;
@@ -1420,42 +1484,86 @@ export function applyRecordInvestmentEvent(
   let prevQuantityBought: number | undefined;
   let prevUnitPurchaseCost: number | undefined;
   let prevExtraCost: number | undefined;
+  let prevSalePricesByCurrency: Record<string, number> | undefined;
+  let prevTransferSalePricesByCurrency: Record<string, number> | undefined;
   let restockUnitCostClean: number | undefined;
   let restockExtraCostClean: number | undefined;
+  let restockPaidCurrency: string | undefined;
+  let restockTotalInPaidCurrency: number | undefined;
 
   if (payload.kind === 'product_restock') {
     if (!prodObj) throw new Error('Producto no encontrado en esta inversión.');
-    restockUnitCostClean = round2(
-      Math.max(
+    const baseProdCurr = (prodObj.purchaseCurrency || ws.currencyCode).toUpperCase();
+    restockPaidCurrency = (payload.restockCurrency || baseProdCurr).toUpperCase();
+
+    // Support both per-unit cost and variable bulk/lot total cost!
+    const rawExtraInPaidCurr = round2(Math.max(0, Number(payload.restockExtraCost) || 0));
+    let rawMerchCostInPaidCurr = 0;
+    if (payload.restockTotalLotCost !== undefined && Number(payload.restockTotalLotCost) >= 0) {
+      rawMerchCostInPaidCurr = round2(Math.max(0, Number(payload.restockTotalLotCost) || 0));
+    } else {
+      const uInPaid = Math.max(
         0,
         Number(
           payload.restockUnitCost !== undefined
             ? payload.restockUnitCost
             : prodObj.unitPurchaseCost
         ) || 0
-      )
+      );
+      rawMerchCostInPaidCurr = round2((unitsCount || 0) * uInPaid);
+    }
+
+    restockTotalInPaidCurrency = round2(rawMerchCostInPaidCurr + rawExtraInPaidCurr);
+    saleCurr = restockPaidCurrency;
+    amountInSaleCurr = restockTotalInPaidCurrency;
+
+    // Convert merchandise cost & extra cost into prodObj.purchaseCurrency if bought in a different currency
+    const convMerchToProdBase = convertCurrencyAmount(
+      rawMerchCostInPaidCurr,
+      restockPaidCurrency,
+      baseProdCurr,
+      db.exchangeControl?.rates || {},
+      method
     );
-    restockExtraCostClean = round2(Math.max(0, Number(payload.restockExtraCost) || 0));
-    const lotCostInPurchaseCurr = round2(
-      (unitsCount || 0) * restockUnitCostClean + restockExtraCostClean
+    const convExtraToProdBase = convertCurrencyAmount(
+      rawExtraInPaidCurr,
+      restockPaidCurrency,
+      baseProdCurr,
+      db.exchangeControl?.rates || {},
+      method
     );
-    saleCurr = (prodObj.purchaseCurrency || ws.currencyCode).toUpperCase();
-    amountInSaleCurr = lotCostInPurchaseCurr;
-    const conv = convertCurrencyAmount(
-      lotCostInPurchaseCurr,
-      saleCurr,
+
+    restockUnitCostClean =
+      unitsCount && unitsCount > 0
+        ? Number((convMerchToProdBase.converted / unitsCount).toFixed(4))
+        : 0;
+    restockExtraCostClean = convExtraToProdBase.converted;
+
+    // Convert total paid into portfolio currency
+    const convToPortfolio = convertCurrencyAmount(
+      restockTotalInPaidCurrency,
+      restockPaidCurrency,
       ws.currencyCode,
       db.exchangeControl?.rates || {},
       method
     );
-    portfolioAmt = conv.converted;
-    usedRate = conv.effectiveRate;
+    portfolioAmt = convToPortfolio.converted;
+    usedRate = convToPortfolio.effectiveRate;
   } else if (payload.kind === 'product_sale') {
     if (!payload.productId || !unitsCount || unitsCount <= 0) {
       throw new Error('Indica el producto y cuántas unidades vendiste.');
     }
     if (payload.unitPriceInSaleCurrency !== undefined && amountInSaleCurr <= 0) {
       amountInSaleCurr = round2(unitsCount * Math.max(0, Number(payload.unitPriceInSaleCurrency) || 0));
+    }
+    if (collectionMode === 'split') {
+      const splitEf = round2(Math.max(0, Number(payload.efectivoPortionInSaleCurrency) || 0));
+      const splitTr = round2(
+        Math.max(0, Number(payload.transferenciaPortionInSaleCurrency) || 0)
+      );
+      if (splitEf + splitTr > 0) {
+        amountInSaleCurr = round2(splitEf + splitTr);
+      }
     }
     if (amountInSaleCurr <= 0) {
       throw new Error('El monto de venta debe ser mayor que cero.');
@@ -1465,7 +1573,6 @@ export function applyRecordInvestmentEvent(
       portfolioAmt = amountInSaleCurr;
       usedRate = 1;
     } else if (usedRate !== undefined && Number(usedRate) > 0) {
-      // If user supplied custom rate (CUP per 1 unit, or direct conversion)
       if (saleCurr === 'CUP' && ws.currencyCode !== 'CUP') {
         portfolioAmt = round2(amountInSaleCurr / Number(usedRate));
       } else if (ws.currencyCode === 'CUP' && saleCurr !== 'CUP') {
@@ -1481,6 +1588,25 @@ export function applyRecordInvestmentEvent(
         portfolioAmt = conv.converted;
         usedRate = conv.effectiveRate;
       }
+    } else if (collectionMode === 'split') {
+      const efP = round2(Math.max(0, Number(payload.efectivoPortionInSaleCurrency) || 0));
+      const trP = round2(Math.max(0, Number(payload.transferenciaPortionInSaleCurrency) || 0));
+      const cEf = convertCurrencyAmount(
+        efP,
+        saleCurr,
+        ws.currencyCode,
+        db.exchangeControl?.rates || {},
+        'efectivo'
+      );
+      const cTr = convertCurrencyAmount(
+        trP,
+        saleCurr,
+        ws.currencyCode,
+        db.exchangeControl?.rates || {},
+        'transferencia'
+      );
+      portfolioAmt = round2(cEf.converted + cTr.converted);
+      usedRate = cTr.effectiveRate || cEf.effectiveRate;
     } else {
       const conv = convertCurrencyAmount(
         amountInSaleCurr,
@@ -1506,7 +1632,32 @@ export function applyRecordInvestmentEvent(
     inv.events = [];
   }
 
-  // Apply stock & weighted unit cost update for product_restock
+  // Resolve split cash & transfer portions in sale/restock currency
+  let efPortionSaleCurr: number | undefined;
+  let trPortionSaleCurr: number | undefined;
+  if (payload.kind === 'product_sale' || payload.kind === 'product_restock') {
+    if (collectionMode === 'split') {
+      const rawEf = round2(Math.max(0, Number(payload.efectivoPortionInSaleCurrency) || 0));
+      const rawTr = round2(
+        Math.max(0, Number(payload.transferenciaPortionInSaleCurrency) || 0)
+      );
+      if (rawEf + rawTr > 0) {
+        efPortionSaleCurr = rawEf;
+        trPortionSaleCurr = rawTr;
+      } else {
+        efPortionSaleCurr = amountInSaleCurr;
+        trPortionSaleCurr = 0;
+      }
+    } else if (collectionMode === 'transferencia') {
+      efPortionSaleCurr = 0;
+      trPortionSaleCurr = amountInSaleCurr;
+    } else {
+      efPortionSaleCurr = amountInSaleCurr;
+      trPortionSaleCurr = 0;
+    }
+  }
+
+  // Apply stock, weighted unit cost, and optional sale price updates for product_restock
   if (payload.kind === 'product_restock' && prodObj && unitsCount) {
     prevQuantityBought = prodObj.quantityBought;
     prevUnitPurchaseCost = prodObj.unitPurchaseCost;
@@ -1522,9 +1673,39 @@ export function applyRecordInvestmentEvent(
         ? Number((combinedUnitCostTotal / newQty).toFixed(4))
         : restockUnitCostClean || 0;
     prodObj.extraCost = round2((prodObj.extraCost || 0) + (restockExtraCostClean || 0));
+
+    if (
+      payload.updatedSalePricesByCurrency &&
+      typeof payload.updatedSalePricesByCurrency === 'object'
+    ) {
+      prevSalePricesByCurrency = { ...(prodObj.salePricesByCurrency || {}) };
+      const nextPrices: Record<string, number> = { ...(prodObj.salePricesByCurrency || {}) };
+      for (const [cKey, val] of Object.entries(payload.updatedSalePricesByCurrency)) {
+        const cleanVal = round2(Math.max(0, Number(val) || 0));
+        if (cleanVal > 0) nextPrices[cKey.toUpperCase()] = cleanVal;
+      }
+      prodObj.salePricesByCurrency = nextPrices;
+    }
+    if (
+      payload.updatedTransferSalePricesByCurrency &&
+      typeof payload.updatedTransferSalePricesByCurrency === 'object'
+    ) {
+      prevTransferSalePricesByCurrency = {
+        ...(prodObj.transferSalePricesByCurrency || {}),
+      };
+      const nextTrPrices: Record<string, number> = {
+        ...(prodObj.transferSalePricesByCurrency || {}),
+      };
+      for (const [cKey, val] of Object.entries(payload.updatedTransferSalePricesByCurrency)) {
+        const cleanVal = round2(Math.max(0, Number(val) || 0));
+        if (cleanVal > 0) nextTrPrices[cKey.toUpperCase()] = cleanVal;
+      }
+      prodObj.transferSalePricesByCurrency = nextTrPrices;
+    }
   }
 
   let linkedEntryId: string | undefined;
+  let linkedSplitEntryId: string | undefined;
   let linkedMonthKey: string | undefined;
   let linkedCurrencyCode: string | undefined;
 
@@ -1545,25 +1726,76 @@ export function applyRecordInvestmentEvent(
           ? `Ganancia: ${inv.name}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`
           : `Retiro de capital: ${inv.name}${payload.note?.trim() ? ` · ${payload.note.trim()}` : ''}`;
 
-    const ledgerEntry: LedgerEntry = {
-      id: generateId(),
-      monthKey: targetMk,
-      date: dateStr,
-      createdAt: nowIso,
-      type: 'income',
-      amount: destAmount,
-      paymentMethod: method,
-      concept: conceptText,
-      division: 'general',
-      investmentId: destCurrency === ws.currencyCode ? inv.id : undefined,
-      pillar: 'ingreso',
-      note: payload.note?.trim() || undefined,
-    };
-    destWs.months[targetMk].entries.push(ledgerEntry);
-    destWs.months[targetMk].updatedAt = nowIso;
-    linkedEntryId = ledgerEntry.id;
-    linkedMonthKey = targetMk;
-    linkedCurrencyCode = destCurrency;
+    if (
+      payload.kind === 'product_sale' &&
+      collectionMode === 'split' &&
+      (efPortionSaleCurr || 0) > 0 &&
+      (trPortionSaleCurr || 0) > 0
+    ) {
+      const splitGrp = generateId();
+      const efEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'income',
+        amount: efPortionSaleCurr!,
+        paymentMethod: 'efectivo',
+        concept: `${conceptText} (Parte Efectivo)`,
+        division: 'general',
+        investmentId: destCurrency === ws.currencyCode ? inv.id : undefined,
+        splitGroupId: splitGrp,
+        pillar: 'ingreso',
+        note: payload.note?.trim() || undefined,
+      };
+      const trEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'income',
+        amount: trPortionSaleCurr!,
+        paymentMethod: 'transferencia',
+        concept: `${conceptText} (Parte Transf.)`,
+        division: 'general',
+        investmentId: destCurrency === ws.currencyCode ? inv.id : undefined,
+        splitGroupId: splitGrp,
+        pillar: 'ingreso',
+        note: payload.note?.trim() || undefined,
+      };
+      destWs.months[targetMk].entries.push(efEntry, trEntry);
+      destWs.months[targetMk].updatedAt = nowIso;
+      linkedEntryId = efEntry.id;
+      linkedSplitEntryId = trEntry.id;
+      linkedMonthKey = targetMk;
+      linkedCurrencyCode = destCurrency;
+    } else {
+      const singleMethod: PaymentMethod =
+        collectionMode === 'split'
+          ? (trPortionSaleCurr || 0) > 0
+            ? 'transferencia'
+            : 'efectivo'
+          : method;
+      const ledgerEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'income',
+        amount: destAmount,
+        paymentMethod: singleMethod,
+        concept: conceptText,
+        division: 'general',
+        investmentId: destCurrency === ws.currencyCode ? inv.id : undefined,
+        pillar: 'ingreso',
+        note: payload.note?.trim() || undefined,
+      };
+      destWs.months[targetMk].entries.push(ledgerEntry);
+      destWs.months[targetMk].updatedAt = nowIso;
+      linkedEntryId = ledgerEntry.id;
+      linkedMonthKey = targetMk;
+      linkedCurrencyCode = destCurrency;
+    }
   } else if (
     payload.kind === 'product_restock' &&
     payload.creditToLedger &&
@@ -1572,26 +1804,77 @@ export function applyRecordInvestmentEvent(
     const destCurrency = saleCurr;
     const destWs = ensureCurrencyWorkspaceMonth(db, destCurrency, targetMk);
     const sameWs = destCurrency === ws.currencyCode;
+    const baseConcept = `Reabastecimiento (${inv.name}): +${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}`;
 
-    const ledgerEntry: LedgerEntry = {
-      id: generateId(),
-      monthKey: targetMk,
-      date: dateStr,
-      createdAt: nowIso,
-      type: 'expense',
-      amount: amountInSaleCurr,
-      paymentMethod: method,
-      concept: `Reabastecimiento (${inv.name}): +${unitsCount} ${prodObj?.unitLabel || 'uds'} ${prodObj?.name || ''}`,
-      division: sameWs ? 'inversiones' : 'general',
-      investmentId: sameWs ? inv.id : undefined,
-      pillar: 'patrimonio',
-      note: payload.note?.trim() || undefined,
-    };
-    destWs.months[targetMk].entries.push(ledgerEntry);
-    destWs.months[targetMk].updatedAt = nowIso;
-    linkedEntryId = ledgerEntry.id;
-    linkedMonthKey = targetMk;
-    linkedCurrencyCode = destCurrency;
+    if (
+      collectionMode === 'split' &&
+      (efPortionSaleCurr || 0) > 0 &&
+      (trPortionSaleCurr || 0) > 0
+    ) {
+      const splitGrp = generateId();
+      const efEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'expense',
+        amount: efPortionSaleCurr!,
+        paymentMethod: 'efectivo',
+        concept: `${baseConcept} (Parte Efectivo)`,
+        division: sameWs ? 'inversiones' : 'general',
+        investmentId: sameWs ? inv.id : undefined,
+        splitGroupId: splitGrp,
+        pillar: 'patrimonio',
+        note: payload.note?.trim() || undefined,
+      };
+      const trEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'expense',
+        amount: trPortionSaleCurr!,
+        paymentMethod: 'transferencia',
+        concept: `${baseConcept} (Parte Transf.)`,
+        division: sameWs ? 'inversiones' : 'general',
+        investmentId: sameWs ? inv.id : undefined,
+        splitGroupId: splitGrp,
+        pillar: 'patrimonio',
+        note: payload.note?.trim() || undefined,
+      };
+      destWs.months[targetMk].entries.push(efEntry, trEntry);
+      destWs.months[targetMk].updatedAt = nowIso;
+      linkedEntryId = efEntry.id;
+      linkedSplitEntryId = trEntry.id;
+      linkedMonthKey = targetMk;
+      linkedCurrencyCode = destCurrency;
+    } else {
+      const singleMethod: PaymentMethod =
+        collectionMode === 'split'
+          ? (trPortionSaleCurr || 0) > 0
+            ? 'transferencia'
+            : 'efectivo'
+          : method;
+      const ledgerEntry: LedgerEntry = {
+        id: generateId(),
+        monthKey: targetMk,
+        date: dateStr,
+        createdAt: nowIso,
+        type: 'expense',
+        amount: amountInSaleCurr,
+        paymentMethod: singleMethod,
+        concept: baseConcept,
+        division: sameWs ? 'inversiones' : 'general',
+        investmentId: sameWs ? inv.id : undefined,
+        pillar: 'patrimonio',
+        note: payload.note?.trim() || undefined,
+      };
+      destWs.months[targetMk].entries.push(ledgerEntry);
+      destWs.months[targetMk].updatedAt = nowIso;
+      linkedEntryId = ledgerEntry.id;
+      linkedMonthKey = targetMk;
+      linkedCurrencyCode = destCurrency;
+    }
   }
 
   if (payload.kind === 'valuation_sync') {
@@ -1616,10 +1899,17 @@ export function applyRecordInvestmentEvent(
       payload.kind === 'product_restock'
         ? method
         : undefined,
+    paymentCollectionMode:
+      payload.kind === 'product_sale' || payload.kind === 'product_restock'
+        ? collectionMode
+        : undefined,
+    efectivoPortionInSaleCurrency: efPortionSaleCurr,
+    transferenciaPortionInSaleCurrency: trPortionSaleCurr,
     creditedToLedger: Boolean(linkedEntryId),
     linkedCurrencyCode,
     linkedMonthKey,
     linkedEntryId,
+    linkedSplitEntryId,
     productId: payload.productId,
     unitsCount,
     saleCurrency:
@@ -1635,11 +1925,15 @@ export function applyRecordInvestmentEvent(
         ? amountInSaleCurr
         : undefined,
     exchangeRateUsed: usedRate,
+    restockCurrency: restockPaidCurrency,
+    restockTotalInRestockCurrency: restockTotalInPaidCurrency,
     restockUnitCost: restockUnitCostClean,
     restockExtraCost: restockExtraCostClean,
     prevQuantityBought,
     prevUnitPurchaseCost,
     prevExtraCost,
+    prevSalePricesByCurrency,
+    prevTransferSalePricesByCurrency,
     note: payload.note?.trim() || undefined,
   };
 
@@ -1688,7 +1982,7 @@ export function applyDeleteInvestmentEvent(
 
   inv.events = inv.events.filter((x) => x.id !== eventId);
 
-  // Restore product stock & unit cost if reverting a restock lot
+  // Restore product stock, unit cost, and sale prices if reverting a restock lot
   if (ev.kind === 'product_restock' && ev.productId) {
     const prodObj = (inv.products || []).find((p) => p.id === ev.productId);
     if (prodObj) {
@@ -1703,6 +1997,15 @@ export function applyDeleteInvestmentEvent(
       if (ev.prevExtraCost !== undefined) {
         prodObj.extraCost = ev.prevExtraCost;
       }
+      if (ev.prevSalePricesByCurrency) {
+        prodObj.salePricesByCurrency = { ...ev.prevSalePricesByCurrency };
+      }
+      if (ev.prevTransferSalePricesByCurrency) {
+        prodObj.transferSalePricesByCurrency =
+          Object.keys(ev.prevTransferSalePricesByCurrency).length > 0
+            ? { ...ev.prevTransferSalePricesByCurrency }
+            : undefined;
+      }
     }
   }
 
@@ -1711,7 +2014,9 @@ export function applyDeleteInvestmentEvent(
     const destWs = db.currencyWorkspaces[destCurr] || ws;
     const mRec = destWs.months[ev.linkedMonthKey];
     if (mRec) {
-      mRec.entries = mRec.entries.filter((e) => e.id !== ev.linkedEntryId);
+      mRec.entries = mRec.entries.filter(
+        (e) => e.id !== ev.linkedEntryId && e.id !== ev.linkedSplitEntryId
+      );
       mRec.updatedAt = new Date().toISOString();
     }
   }
@@ -2167,6 +2472,7 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
             unitPurchaseCost: 7,
             extraCost: 3,
             salePricesByCurrency: { CUP: 3800, USD: 12 },
+            transferSalePricesByCurrency: { CUP: 4100 },
             createdAt: now,
           },
           {
@@ -2178,6 +2484,7 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
             unitPurchaseCost: 950,
             extraCost: 500,
             salePricesByCurrency: { CUP: 1600, USD: 5 },
+            transferSurchargePercent: 8,
             createdAt: now,
           },
         ],
@@ -2191,16 +2498,19 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
             date: today,
             createdAt: now,
             kind: 'product_sale',
-            amount: 7600,
+            amount: 7900,
             paymentMethod: 'efectivo',
+            paymentCollectionMode: 'split',
+            efectivoPortionInSaleCurrency: 3800,
+            transferenciaPortionInSaleCurrency: 4100,
             creditedToLedger: false,
             productId: prodAudifonosId,
             unitsCount: 2,
             saleCurrency: 'CUP',
-            unitPriceInSaleCurrency: 3800,
-            amountInSaleCurrency: 7600,
+            unitPriceInSaleCurrency: 3950,
+            amountInSaleCurrency: 7900,
             exchangeRateUsed: 1,
-            note: '2 unidades vendidas al contado en CUP',
+            note: '1 ud en Efectivo ($3,800) + 1 ud por Transferencia ($4,100)',
           },
           {
             id: generateId(),
@@ -2628,6 +2938,8 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
       currentSalaryEfectivo: 6000,
       currentSalaryTransferencia: 12000,
       hasManutencionesDefault: true,
+      themeId: db.profile?.themeId || 'neon',
+      budgetRule: normalizeBudgetRuleConfig(db.profile?.budgetRule),
     },
     investments: cupWs.investments,
     debts: cupWs.debts,
@@ -2706,6 +3018,8 @@ export function applyExitDemoReset(db: AppDatabase): AppDatabase {
     demoUsed: true,
     demoResetUsed: true,
   });
+  fresh.profile.themeId = db.profile?.themeId || 'neon';
+  fresh.profile.budgetRule = normalizeBudgetRuleConfig(db.profile?.budgetRule);
 
   appendHistoryCore(fresh, {
     currencyCode: 'CUP',
