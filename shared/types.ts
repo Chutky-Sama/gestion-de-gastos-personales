@@ -304,6 +304,8 @@ export interface MonthRecord {
   carryover: number;
   carryoverEfectivo: number;
   carryoverTransferencia: number;
+  /** Sincroniza automáticamente el saldo de apertura con el cierre del mes anterior. */
+  autoCarryover: boolean;
   hasManutenciones: boolean;
   allocations: MonthAllocations;
   reflection: MonthReflection;
@@ -440,6 +442,8 @@ export interface UserProfile {
   customHogarCategories?: HogarCategoryDef[];
   themeId?: AppThemeId;
   budgetRule?: BudgetRuleConfig;
+  /** Evita volver a abrir la guía inicial después de completarla o descartarla. */
+  welcomeGuideSeen?: boolean;
 }
 
 export interface AppDatabase {

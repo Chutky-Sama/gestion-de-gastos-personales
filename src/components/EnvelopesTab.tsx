@@ -55,6 +55,7 @@ interface EnvelopesTabProps {
     salaryTransferencia: number;
     carryoverEfectivo: number;
     carryoverTransferencia: number;
+    autoCarryover: boolean;
     hasManutenciones: boolean;
     allocations: MonthAllocations;
     alsoUpdateCurrentSalary: boolean;
@@ -97,6 +98,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
   const [salTrStr, setSalTrStr] = useState(String(summary.salaryTransferencia || 0));
   const [carEfStr, setCarEfStr] = useState(String(summary.carryoverEfectivo || 0));
   const [carTrStr, setCarTrStr] = useState(String(summary.carryoverTransferencia || 0));
+  const [autoCarryover, setAutoCarryover] = useState(month.autoCarryover !== false);
 
   const [alsoUpdateSalary, setAlsoUpdateSalary] = useState(true);
   const [hasManutenciones, setHasManutenciones] = useState(month.hasManutenciones);
@@ -141,6 +143,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
     setSalTrStr(String(summary.salaryTransferencia || 0));
     setCarEfStr(String(summary.carryoverEfectivo || 0));
     setCarTrStr(String(summary.carryoverTransferencia || 0));
+    setAutoCarryover(month.autoCarryover !== false);
     setHasManutenciones(month.hasManutenciones);
     setHogarDirect(String(month.allocations.hogar || 0));
     setDeudasDirect(String(month.allocations.deudas || 0));
@@ -345,6 +348,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
         salaryTransferencia: round2(parsedSalTr),
         carryoverEfectivo: round2(parsedCarEf),
         carryoverTransferencia: round2(parsedCarTr),
+        autoCarryover,
         hasManutenciones,
         alsoUpdateCurrentSalary: alsoUpdateSalary,
         allocations: {
@@ -489,6 +493,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                 step="0.01"
                 className="neon-input mono-input"
                 value={carEfStr}
+                disabled={autoCarryover}
                 onChange={(e) => {
                   setCarEfStr(e.target.value);
                   setDirty(true);
@@ -504,12 +509,13 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                   step="0.01"
                   className="neon-input mono-input"
                   value={carTrStr}
+                  disabled={autoCarryover}
                   onChange={(e) => {
                     setCarTrStr(e.target.value);
                     setDirty(true);
                   }}
                 />
-                {previousMonthKey && (
+                {previousMonthKey && !autoCarryover && (
                   <button
                     type="button"
                     className="btn btn-sm btn-ghost"
@@ -534,6 +540,52 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               </div>
             </div>
           </div>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '9px',
+              width: '100%',
+              maxWidth: '100%',
+              minWidth: 0,
+              boxSizing: 'border-box',
+              margin: '12px 0 16px',
+              padding: '10px 12px',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '10px',
+              background: 'var(--bg-elevated)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={autoCarryover}
+              onChange={(e) => {
+                setAutoCarryover(e.target.checked);
+                setDirty(true);
+              }}
+              style={{ marginTop: '3px' }}
+            />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <strong style={{ display: 'block', fontSize: '0.82rem' }}>
+                Arrastrar saldo automáticamente
+              </strong>
+              <span
+                style={{
+                  display: 'block',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.73rem',
+                  marginTop: '3px',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {autoCarryover
+                  ? 'El saldo de apertura se sincroniza con el cierre del mes anterior. Puedes desactivar esta opción para comenzar de cero o fijar un monto manual.'
+                  : 'Modo manual: define tu saldo inicial o usa “Traer mes anterior”.'}
+              </span>
+            </span>
+          </label>
 
           <div className="kpi-label">Distribución Visual ({currencyCode})</div>
           <div className="stacked-bar">

@@ -6,12 +6,12 @@ Sistema personal de gestión mensual de gastos e inversiones con estética **Cyb
 
 ## Descarga Directa para Windows (Sin instalar nada)
 
-No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
+No necesitas instalar Node.js, Python, ni abrir una consola:
 
-1. Descarga el archivo **`NeonKakeibo.exe`** desde la sección **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)** (o directamente de la raíz del repositorio, ~1.1 MB, todo integrado en un solo ejecutable sin dependencias externas).
+1. Descarga **`NeonKakeibo.exe`** desde **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)**. La interfaz, el servidor local y la ventana nativa están integrados en el ejecutable.
 2. Haz **doble clic en `NeonKakeibo.exe`**.
-   > **Nota de Windows:** Como es un programa personal creado a medida (sin certificado comercial de Microsoft Store), la primera vez que lo abras puede aparecer el aviso azul *"Windows protegió su PC"*. Solo haz clic en **"Más información"** y luego en **"Ejecutar de todas formas"**.
-3. ¡Listo! Se abrirá en su propia ventana oscura de escritorio. Si ya usabas una versión previa, tus datos anteriores se migran automáticamente sin perder nada.
+   > **Nota de Windows:** La ventana nativa usa el runtime Microsoft Edge WebView2 (incluido en la mayoría de instalaciones actuales de Windows 10/11). Si no está disponible, el programa abre automáticamente la interfaz en el navegador predeterminado en modo aplicación. Como es un programa personal sin certificado comercial de Microsoft Store, Windows también podría mostrar el aviso *"Windows protegió su PC"*; elige **"Más información"** y luego **"Ejecutar de todas formas"**.
+3. ¡Listo! Se abrirá en una ventana Win32 propia, sin pestañas ni barra de direcciones. Si ya usabas una versión previa, tus datos se migran automáticamente sin perder nada.
 
 ### ¿Dónde se guardan tus registros desde el Día 1?
 * **Automáticamente en tu PC:** Todos tus meses, monedas, salarios, inversiones y movimientos se guardan al instante en:
@@ -46,6 +46,12 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * **10 Temas Visuales (`Neon` predeterminado):** Cambia al instante entre *Neon Kakeibo*, *Clásico Claro (Papel)*, *Clásico Oscuro (Carbón)*, *Oscuro/Claro Mixto (Ejecutivo)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Dracula*, *Nord*, *Tokyo Night* y *Gruvbox Dark*.
   * **Brújula Regla `50 / 30 / 20`:** Guía flexible de *Necesidades · Deseos · Ahorro + Inversiones* adaptada a ingresos variables cada mes, con botón para sumar o excluir el saldo acumulado anterior y selector desplegable de porcentajes (`50/30/20`, `60/20/20`, `70/20/10` o personalizados) y tratamiento de deudas.
   * **Reabastecimiento de Volumen Variable y Ventas por Transferencia / Mixtas:** Recompra lotes por costo unitario o costo total del bulto (con calculadora de cajas/paquetes y multi-moneda), cobra ventas en **Efectivo**, **Transferencia** o **Mixto** con precios/recargos diferenciados por transferencia, e **Informes** actualizados con todos los módulos.
+* **Guía para empezar (`v2.9.2`):**
+  * Tutorial breve y amigable al abrir por primera vez: explica cómo configurar la moneda y el salario, anotar movimientos, leer el saldo disponible y utilizar el presupuesto 50/30/20 sin necesidad de conocimientos previos.
+  * Aclara que las deudas, alcancías, inversiones e informes avanzados son opcionales. Puede recorrerse paso a paso, posponerse y volver a abrirse desde el menú lateral.
+* **Continuidad entre meses y ventana nativa (`v2.9.1`):**
+  * **Arrastre automático del disponible:** Al cambiar de mes, el saldo de cierre del mes anterior se lleva automáticamente a Efectivo y Transferencia. Si corriges gastos o ingresos históricos, la cadena de meses automáticos se recalcula; en `Sobres del Mes` puedes desactivar el arrastre para fijar un saldo manual.
+  * **Ventana nativa Win32 con WebView2:** El ejecutable ya no depende de abrir el navegador en modo aplicación cuando Microsoft Edge WebView2 Runtime está instalado. La interfaz continúa integrada localmente y existe una apertura de respaldo en el navegador si WebView2 no está disponible.
 * **Pago Mixto y Fichas Rápidas Cotidianas (`v2.8.0` · `Libro Diario`):**
   * **Pago Mixto (`Efectivo + Transferencia` a la vez):** Registra en una sola operación compras o cobros pagados una parte en Efectivo y el resto por Transferencia, reflejando ambos canales con precisión matemática.
   * **Fichas Rápidas de Gastos Frecuentes (`1 clic`):** Guarda accesos directos (*Pasaje, Pan, Merienda, Recarga*) para autorrellenar concepto, apartado, categoría y vía en un toque.

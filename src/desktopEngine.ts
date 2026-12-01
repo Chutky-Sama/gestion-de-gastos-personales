@@ -132,6 +132,7 @@ export const desktopEngine = {
     customHogarCategories?: HogarCategoryDef[];
     themeId?: AppThemeId;
     budgetRule?: Partial<BudgetRuleConfig>;
+    welcomeGuideSeen?: boolean;
     syncMonthKey?: string;
   }) => {
     const db = await loadDesktopDb();
@@ -152,6 +153,7 @@ export const desktopEngine = {
       carryover?: number;
       carryoverEfectivo?: number;
       carryoverTransferencia?: number;
+      autoCarryover?: boolean;
       hasManutenciones?: boolean;
       allocations?: MonthAllocations;
       reflection?: Partial<MonthReflection>;
