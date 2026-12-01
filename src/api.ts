@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { HogarCategoryDef } from '../shared/hogarCategories';
 import {
   AppDatabase,
@@ -28,8 +31,24 @@ import { desktopEngine } from './desktopEngine';
 
 const LOCAL_MIRROR_KEY = 'neon_kakeibo_mirror_v2';
 
+function getNativeBackupConfig(): AutoBackupConfig {
+  return {
+    enabled: false,
+    frequency: 'weekly',
+    dayOfWeek: 6,
+    dayOfMonth: 1,
+    hour: 20,
+    minute: 0,
+    targetDir: '',
+    maxBackups: 12,
+    runOnStartupIfMissed: false,
+    taskRegistered: false,
+  };
+}
+
 export interface DesktopInfo {
   isDesktop: boolean;
+  platform?: 'android' | 'ios' | 'linux' | 'windows' | 'web';
   storagePath?: string;
   dataDir?: string;
 }
@@ -39,6 +58,14 @@ let heartbeatStarted = false;
 
 export async function getDesktopInfo(): Promise<DesktopInfo> {
   if (resolvedDesktopInfo) return resolvedDesktopInfo;
+  if (Capacitor.isNativePlatform()) {
+    const nativePlatform = Capacitor.getPlatform();
+    resolvedDesktopInfo = {
+      isDesktop: true,
+      platform: nativePlatform === 'android' ? 'android' : 'ios',
+    };
+    return resolvedDesktopInfo;
+  }
   try {
     const res = await fetch('/api/desktop/info');
     if (res.ok) {
@@ -131,16 +158,21 @@ export const api = {
   getDesktopInfo,
 
   openDataFolder: async (): Promise<void> => {
+    if (Capacitor.isNativePlatform()) return;
     await fetch('/api/desktop/open-folder', { method: 'POST' });
   },
 
   getBackupConfig: async (): Promise<AutoBackupConfig> => {
+    if (Capacitor.isNativePlatform()) return getNativeBackupConfig();
     const info = await getDesktopInfo();
     const url = info.isDesktop ? '/api/desktop/backup/config' : '/api/backup/config';
     return requestRawJson<AutoBackupConfig>(url);
   },
 
   saveBackupConfig: async (payload: Partial<AutoBackupConfig>): Promise<AutoBackupConfig> => {
+    if (Capacitor.isNativePlatform()) {
+      return { ...getNativeBackupConfig(), ...payload, enabled: false, taskRegistered: false };
+    }
     const info = await getDesktopInfo();
     const url = info.isDesktop ? '/api/desktop/backup/config' : '/api/backup/config';
     return requestRawJson<AutoBackupConfig>(url, {
@@ -151,7 +183,7 @@ export const api = {
 
   pickBackupFolder: async (): Promise<{ cancelled: boolean; path?: string }> => {
     const info = await getDesktopInfo();
-    if (!info.isDesktop) {
+    if (!info.isDesktop || info.platform === 'android' || info.platform === 'ios') {
       return { cancelled: true };
     }
     return requestRawJson<{ cancelled: boolean; path?: string }>(
@@ -165,6 +197,23 @@ export const api = {
     filePath?: string;
     config: AutoBackupConfig;
   }> => {
+    if (Capacitor.isNativePlatform()) {
+      const db = await desktopEngine.getState();
+      const fileName = `neon-kakeibo-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+      const saved = await Filesystem.writeFile({
+        path: fileName,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8,
+        data: JSON.stringify(db, null, 2),
+      });
+      await Share.share({
+        title: 'Respaldo de Neon Kakeibo',
+        text: 'Guarda esta copia en un lugar seguro.',
+        files: [saved.uri],
+        dialogTitle: 'Guardar o compartir respaldo',
+      });
+      return { ok: true, filePath: saved.uri, config: getNativeBackupConfig() };
+    }
     const info = await getDesktopInfo();
     const url = info.isDesktop ? '/api/desktop/backup/run-now' : '/api/backup/run-now';
     return requestRawJson<{ ok: boolean; filePath?: string; config: AutoBackupConfig }>(url, {
@@ -174,7 +223,7 @@ export const api = {
 
   openBackupFolder: async (): Promise<void> => {
     const info = await getDesktopInfo();
-    if (info.isDesktop) {
+    if (info.isDesktop && info.platform !== 'android' && info.platform !== 'ios') {
       await fetch('/api/desktop/backup/open-folder', { method: 'POST' });
     }
   },

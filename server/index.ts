@@ -1,4 +1,5 @@
 import express from 'express';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -245,8 +246,11 @@ async function startServer() {
   });
 
   // Web/Dev preview mirror of the Desktop Auto-Backup API
-  const backupCfgPath = path.resolve(process.cwd(), 'data', 'backup-config.json');
-  const defaultBackupDir = path.resolve(process.cwd(), 'data', 'respaldos_automaticos');
+  const appDataDir = path.resolve(
+    process.env.NEON_KAKEIBO_DATA_DIR || path.resolve(process.cwd(), 'data')
+  );
+  const backupCfgPath = path.join(appDataDir, 'backup-config.json');
+  const defaultBackupDir = path.join(appDataDir, 'respaldos_automaticos');
 
   const listRecentBackups = (dirPath: string): BackupFileEntry[] => {
     try {
@@ -396,9 +400,19 @@ async function startServer() {
     });
   }
 
-  const port = Number(process.env.PORT) || 3000;
-  httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`Neon Kakeibo server running at http://0.0.0.0:${port}`);
+  const configuredPort = process.env.PORT;
+  const port = configuredPort === undefined ? 3000 : Number(configuredPort);
+  const host = process.env.HOST || '0.0.0.0';
+  httpServer.listen(port, host, () => {
+    const address = httpServer.address();
+    const actualPort = typeof address === 'object' && address ? address.port : port;
+    const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${actualPort}`;
+    console.log(`Neon Kakeibo server running at ${url}`);
+    if (process.env.NEON_KAKEIBO_OPEN_BROWSER === '1' && process.platform === 'linux') {
+      const browser = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
+      browser.on('error', (err) => console.error('No se pudo abrir el navegador:', err.message));
+      browser.unref();
+    }
   });
 }
 

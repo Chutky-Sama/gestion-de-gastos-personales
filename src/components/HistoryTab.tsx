@@ -201,6 +201,22 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
     }
   };
 
+  const handleExportJson = async () => {
+    try {
+      await exportDatabaseAsJson(db);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'No se pudo compartir el respaldo JSON.');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      await exportAllEntriesAsCsv(db);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'No se pudo compartir el archivo CSV.');
+    }
+  };
+
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -427,7 +443,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
             <button
               type="button"
               className="btn btn-cyan btn-sm"
-              onClick={() => exportDatabaseAsJson(db)}
+              onClick={handleExportJson}
             >
               <Download size={14} /> Respaldo JSON
             </button>
@@ -435,7 +451,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
             <button
               type="button"
               className="btn btn-emerald btn-sm"
-              onClick={() => exportAllEntriesAsCsv(db)}
+              onClick={handleExportCsv}
             >
               <FileSpreadsheet size={14} /> Exportar CSV
             </button>
@@ -513,8 +529,22 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
         </div>
       </div>
 
-      {/* Scheduled Silent Background Auto-Backup Card */}
-      {backupCfg && (
+      {(desktopInfo.platform === 'android' || desktopInfo.platform === 'ios') && (
+        <div className="neon-card" style={{ marginBottom: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+            <HardDrive size={16} className="text-cyan" /> Datos guardados en este dispositivo
+          </div>
+          <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.6 }}>
+            La libreta se guarda automáticamente en el almacenamiento privado de la app. Para
+            conservar una copia fuera del teléfono, usa “Respaldo JSON” y elige dónde compartirla
+            o guardarla. La programación silenciosa de salvas es una función de escritorio y no está
+            disponible en esta versión móvil.
+          </p>
+        </div>
+      )}
+
+      {/* Scheduled Silent Background Auto-Backup Card (desktop and web only) */}
+      {backupCfg && desktopInfo.platform !== 'android' && desktopInfo.platform !== 'ios' && (
         <div
           className={`neon-card ${backupCfg.enabled ? 'card-cyan' : ''}`}
           style={{ marginBottom: '20px' }}

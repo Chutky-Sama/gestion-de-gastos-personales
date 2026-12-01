@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { CURRENCY_OPTIONS, CurrencyOption, findCurrencyOption } from '../../shared/currencies';
 import {
   AppDatabase,
@@ -269,17 +272,38 @@ export function getDivisionColorClass(division: string): string {
   }
 }
 
-export function exportDatabaseAsJson(db: AppDatabase): void {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+async function exportFile(filename: string, content: string, mimeType: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    const saved = await Filesystem.writeFile({
+      path: filename,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+      data: content,
+    });
+    await Share.share({
+      title: filename,
+      text: 'Archivo de Neon Kakeibo',
+      files: [saved.uri],
+      dialogTitle: 'Compartir o guardar archivo',
+    });
+    return;
+  }
+
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `libreta-kakeibo-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
 }
 
-export function exportAllEntriesAsCsv(db: AppDatabase): void {
+export async function exportDatabaseAsJson(db: AppDatabase): Promise<void> {
+  const filename = `libreta-kakeibo-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+  await exportFile(filename, JSON.stringify(db, null, 2), 'application/json');
+}
+
+export async function exportAllEntriesAsCsv(db: AppDatabase): Promise<void> {
   const rows: string[][] = [
     [
       'Moneda',
@@ -338,11 +362,6 @@ export function exportAllEntriesAsCsv(db: AppDatabase): void {
     .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
     .join('\n');
 
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `libreta-kakeibo-movimientos-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const filename = `libreta-kakeibo-movimientos-${new Date().toISOString().slice(0, 10)}.csv`;
+  await exportFile(filename, '\uFEFF' + csvContent, 'text/csv;charset=utf-8;');
 }

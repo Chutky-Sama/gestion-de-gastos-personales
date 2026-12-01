@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import {
   appendHistoryCore,
   applyAddEntry,
@@ -66,9 +68,47 @@ import {
 } from '../shared/types';
 
 let cachedDb: AppDatabase | null = null;
+const CAPACITOR_DB_PATH = 'NeonKakeibo/kakeibo-store.json';
 
 async function loadDesktopDb(): Promise<AppDatabase> {
   if (cachedDb) return structuredClone(cachedDb);
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const saved = await Filesystem.readFile({
+        path: CAPACITOR_DB_PATH,
+        directory: Directory.Data,
+        encoding: Encoding.UTF8,
+      });
+      const savedText = typeof saved.data === 'string' ? saved.data : await saved.data.text();
+      if (savedText.trim()) {
+        cachedDb = normalizeDatabaseCore(JSON.parse(savedText) as Partial<AppDatabase>);
+        return structuredClone(cachedDb);
+      }
+    } catch {
+      // If the app file is missing, attempt recovery from the older WebView mirror.
+    }
+
+    try {
+      const mirror = localStorage.getItem('neon_kakeibo_mirror_v2');
+      if (mirror) {
+        cachedDb = normalizeDatabaseCore(JSON.parse(mirror) as Partial<AppDatabase>);
+        await Filesystem.writeFile({
+          path: CAPACITOR_DB_PATH,
+          directory: Directory.Data,
+          encoding: Encoding.UTF8,
+          recursive: true,
+          data: JSON.stringify(cachedDb, null, 2),
+        });
+        return structuredClone(cachedDb);
+      }
+    } catch {
+      // Start with a clean database only if neither private storage nor its mirror can be read.
+    }
+
+    return saveDesktopDb(createInitialDatabaseCore());
+  }
+
   const res = await fetch('/api/desktop/db');
   if (res.ok) {
     const text = await res.text();
@@ -91,6 +131,31 @@ async function saveDesktopDb(db: AppDatabase): Promise<AppDatabase> {
   db.lastUpdatedAt = new Date().toISOString();
   const normalized = normalizeDatabaseCore(db);
   cachedDb = structuredClone(normalized);
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await Filesystem.writeFile({
+        path: CAPACITOR_DB_PATH,
+        directory: Directory.Data,
+        encoding: Encoding.UTF8,
+        recursive: true,
+        data: JSON.stringify(normalized, null, 2),
+      });
+      try {
+        localStorage.setItem('neon_kakeibo_mirror_v2', JSON.stringify(normalized));
+      } catch {
+        // Private app storage remains the source of truth if the mirror is full.
+      }
+      return structuredClone(normalized);
+    } catch (err: unknown) {
+      cachedDb = null;
+      throw new Error(
+        err instanceof Error
+          ? `No se pudo guardar en el almacenamiento de la app: ${err.message}`
+          : 'No se pudo guardar en el almacenamiento de la app.'
+      );
+    }
+  }
 
   const res = await fetch('/api/desktop/db', {
     method: 'PUT',

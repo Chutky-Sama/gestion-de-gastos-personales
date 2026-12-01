@@ -6,7 +6,9 @@ import {
 } from '../shared/ledgerCore';
 import { AppDatabase } from '../shared/types';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = path.resolve(
+  process.env.NEON_KAKEIBO_DATA_DIR || path.resolve(process.cwd(), 'data')
+);
 const DB_PATH = path.join(DATA_DIR, 'kakeibo-store.json');
 const DB_TMP_PATH = path.join(DATA_DIR, 'kakeibo-store.tmp.json');
 const DB_BAK_PATH = path.join(DATA_DIR, 'kakeibo-store.bak.json');
