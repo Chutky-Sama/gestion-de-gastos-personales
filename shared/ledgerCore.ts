@@ -82,7 +82,6 @@ export function createEmptyMonthCore(
     carryover: 0,
     carryoverEfectivo: 0,
     carryoverTransferencia: 0,
-    autoCarryover: true,
     hasManutenciones: templateMonth ? templateMonth.hasManutenciones : hasManutenciones,
     allocations: {
       hogar: templateMonth ? templateMonth.allocations.hogar : 0,
@@ -210,39 +209,6 @@ export function createInitialDatabaseCore(opts?: {
   return syncActiveWorkspaceMirrors(db);
 }
 
-function syncAutomaticMonthCarryovers(workspace: CurrencyLedgerWorkspace): void {
-  const monthKeys = Object.keys(workspace.months).sort();
-  if (monthKeys.length < 2) return;
-
-  const allTimeInvestmentTotals = computeAllTimeInvestmentTotals(
-    workspace.months,
-    workspace.investments
-  );
-
-  for (let index = 1; index < monthKeys.length; index += 1) {
-    const previousMonth = workspace.months[monthKeys[index - 1]];
-    const month = workspace.months[monthKeys[index]];
-    if (!previousMonth || !month || month.autoCarryover === false) continue;
-
-    const previousSummary = computeMonthSummary(
-      previousMonth,
-      workspace.investments,
-      allTimeInvestmentTotals
-    );
-    const cash = round2(previousSummary.currentEfectivoBalance);
-    const transfer = round2(previousSummary.currentTransferenciaBalance);
-    const changed =
-      Math.abs((Number(month.carryoverEfectivo) || 0) - cash) > 0.009 ||
-      Math.abs((Number(month.carryoverTransferencia) || 0) - transfer) > 0.009 ||
-      Math.abs((Number(month.carryover) || 0) - round2(cash + transfer)) > 0.009;
-
-    month.carryoverEfectivo = cash;
-    month.carryoverTransferencia = transfer;
-    month.carryover = round2(cash + transfer);
-    if (changed) month.updatedAt = new Date().toISOString();
-  }
-}
-
 export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
   const activeCode = db.profile.currencyCode || 'CUP';
   if (!db.currencyWorkspaces[activeCode]) {
@@ -262,10 +228,6 @@ export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
       ws.hasManutencionesDefault,
       prevTemplate
     );
-  }
-
-  for (const currencyWorkspace of Object.values(db.currencyWorkspaces)) {
-    syncAutomaticMonthCarryovers(currencyWorkspace);
   }
 
   db.profile.currencySymbol = ws.currencySymbol;
@@ -299,8 +261,6 @@ export function syncActiveWorkspaceMirrors(db: AppDatabase): AppDatabase {
 }
 
 function normalizeMonthRecord(m: MonthRecord): MonthRecord {
-  // v2.9 and older months default to automatic carryover when first loaded.
-  if (typeof m.autoCarryover !== 'boolean') m.autoCarryover = true;
   const splits = resolveMonthOpeningSplits(m);
   m.salaryEfectivo = splits.salaryEfectivo;
   m.salaryTransferencia = splits.salaryTransferencia;
@@ -569,7 +529,6 @@ export function applyUpdateProfile(
     customHogarCategories?: HogarCategoryDef[];
     themeId?: AppThemeId;
     budgetRule?: Partial<BudgetRuleConfig>;
-    welcomeGuideSeen?: boolean;
     syncMonthKey?: string;
   }
 ): AppDatabase {
@@ -582,14 +541,10 @@ export function applyUpdateProfile(
       ...payload.budgetRule,
     });
   }
-  if (typeof payload.welcomeGuideSeen === 'boolean') {
-    db.profile.welcomeGuideSeen = payload.welcomeGuideSeen;
-  }
 
-  // Preference-only updates must not trigger salary or demo mutations.
-  const preferenceKeys = new Set(['themeId', 'budgetRule', 'welcomeGuideSeen']);
+  // If ONLY themeId or budgetRule was updated, return early without triggering salary/demo mutations
   const nonPreferenceKeys = Object.keys(payload).filter(
-    (k) => !preferenceKeys.has(k) && payload[k as keyof typeof payload] !== undefined
+    (k) => k !== 'themeId' && k !== 'budgetRule' && payload[k as keyof typeof payload] !== undefined
   );
   if (nonPreferenceKeys.length === 0) {
     return syncActiveWorkspaceMirrors(db);
@@ -668,9 +623,6 @@ export function applyEnsureMonth(
   bringCarryoverFrom?: string
 ): AppDatabase {
   const ws = db.currencyWorkspaces[db.profile.currencyCode];
-  // Kept for API compatibility with older clients; carryover is now derived from
-  // the chronological predecessor and synchronized for the whole workspace.
-  void bringCarryoverFrom;
 
   if (!ws.months[monthKey]) {
     const sortedKeys = Object.keys(ws.months)
@@ -690,6 +642,21 @@ export function applyEnsureMonth(
       ws.hasManutencionesDefault,
       templateMonth
     );
+
+    if (bringCarryoverFrom && ws.months[bringCarryoverFrom]) {
+      const allTimeInv = computeAllTimeInvestmentTotals(ws.months, ws.investments);
+      const prevSummary = computeMonthSummary(
+        ws.months[bringCarryoverFrom],
+        ws.investments,
+        allTimeInv
+      );
+      newMonth.carryoverEfectivo = round2(prevSummary.currentEfectivoBalance);
+      newMonth.carryoverTransferencia = round2(prevSummary.currentTransferenciaBalance);
+      newMonth.carryover = round2(
+        newMonth.carryoverEfectivo + newMonth.carryoverTransferencia
+      );
+    }
+
     ws.months[monthKey] = newMonth;
     appendHistoryCore(db, {
       monthKey,
@@ -699,6 +666,18 @@ export function applyEnsureMonth(
       detail: `Efectivo base: ${ws.currencySymbol}${newMonth.salaryEfectivo.toFixed(2)} · Transf. base: ${ws.currencySymbol}${newMonth.salaryTransferencia.toFixed(2)}`,
       amount: newMonth.salary,
     });
+  } else if (bringCarryoverFrom && ws.months[bringCarryoverFrom]) {
+    const allTimeInv = computeAllTimeInvestmentTotals(ws.months, ws.investments);
+    const prevSummary = computeMonthSummary(
+      ws.months[bringCarryoverFrom],
+      ws.investments,
+      allTimeInv
+    );
+    const m = ws.months[monthKey];
+    m.carryoverEfectivo = round2(prevSummary.currentEfectivoBalance);
+    m.carryoverTransferencia = round2(prevSummary.currentTransferenciaBalance);
+    m.carryover = round2(m.carryoverEfectivo + m.carryoverTransferencia);
+    m.updatedAt = new Date().toISOString();
   }
 
   return syncActiveWorkspaceMirrors(db);
@@ -714,7 +693,6 @@ export function applyUpdateMonthPlan(
     carryover?: number;
     carryoverEfectivo?: number;
     carryoverTransferencia?: number;
-    autoCarryover?: boolean;
     hasManutenciones?: boolean;
     allocations?: MonthAllocations;
     reflection?: Partial<MonthReflection>;
@@ -756,17 +734,6 @@ export function applyUpdateMonthPlan(
         amount: month.salary,
       });
     }
-  }
-
-  const hasCarryoverPayload =
-    payload.carryover !== undefined ||
-    payload.carryoverEfectivo !== undefined ||
-    payload.carryoverTransferencia !== undefined;
-  if (typeof payload.autoCarryover === 'boolean') {
-    month.autoCarryover = payload.autoCarryover;
-  } else if (hasCarryoverPayload) {
-    // Older/manual clients that edit the opening balance opt out of automation.
-    month.autoCarryover = false;
   }
 
   if (payload.carryoverEfectivo !== undefined || payload.carryoverTransferencia !== undefined) {
@@ -2736,7 +2703,6 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         carryover: 0,
         carryoverEfectivo: 0,
         carryoverTransferencia: 0,
-        autoCarryover: true,
         hasManutenciones: true,
         allocations: {
           hogar: 8500,
@@ -2918,7 +2884,6 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
         carryover: 0,
         carryoverEfectivo: 0,
         carryoverTransferencia: 0,
-        autoCarryover: true,
         hasManutenciones: false,
         allocations: {
           hogar: 30,
@@ -2975,7 +2940,6 @@ export function applyStartOneTimeDemo(db: AppDatabase): AppDatabase {
       hasManutencionesDefault: true,
       themeId: db.profile?.themeId || 'neon',
       budgetRule: normalizeBudgetRuleConfig(db.profile?.budgetRule),
-      welcomeGuideSeen: db.profile?.welcomeGuideSeen,
     },
     investments: cupWs.investments,
     debts: cupWs.debts,
