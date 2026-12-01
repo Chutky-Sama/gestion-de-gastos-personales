@@ -166,7 +166,8 @@ void complete_startup() {
       InterlockedCompareExchange(&g_startupSucceeded, 0, 0) != 0) {
     return;
   }
-  if (!g_window || !IsWindow(g_window)) {
+  if (!g_window || !IsWindow(g_window) || !g_controller ||
+      FAILED(g_controller->put_IsVisible(TRUE))) {
     fail_startup();
     return;
   }
@@ -329,7 +330,7 @@ class ControllerCompletedHandler final
     }
 
     set_controller_bounds();
-    hr = g_controller->put_IsVisible(TRUE);
+    hr = g_controller->put_IsVisible(FALSE);
     if (FAILED(hr)) {
       release_webview();
       fail_startup();
@@ -357,7 +358,7 @@ class ControllerCompletedHandler final
       return S_OK;
     }
 
-    // Keep the native window hidden until WebView2 has loaded the local app and React mounted.
+    // Keep WebView2 hidden behind the native loading screen until the app is mounted.
     return S_OK;
   }
 
@@ -430,8 +431,35 @@ LRESULT CALLBACK app_window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
       FillRect(reinterpret_cast<HDC>(wParam), &client, GetSysColorBrush(COLOR_WINDOW));
       return 1;
     }
+    case WM_PAINT: {
+      PAINTSTRUCT paint = {};
+      HDC dc = BeginPaint(hwnd, &paint);
+      RECT client = {};
+      GetClientRect(hwnd, &client);
+      FillRect(dc, &client, GetSysColorBrush(COLOR_WINDOW));
+      if (InterlockedCompareExchange(&g_startupSucceeded, 0, 0) == 0) {
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+        HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+        HGDIOBJ previousFont = SelectObject(dc, font);
+        RECT title = client;
+        title.top = (client.bottom - client.top) / 2 - 28;
+        title.bottom = title.top + 36;
+        DrawTextW(dc, L"Neon Kakeibo", -1, &title, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        RECT status = client;
+        status.top = title.bottom + 8;
+        DrawTextW(dc, L"Preparando la interfaz...", -1, &status, DT_CENTER | DT_TOP | DT_SINGLELINE);
+        if (previousFont) SelectObject(dc, previousFont);
+      }
+      EndPaint(hwnd, &paint);
+      return 0;
+    }
     case WM_CLOSE:
-      DestroyWindow(hwnd);
+      if (InterlockedCompareExchange(&g_startupSucceeded, 0, 0) == 0) {
+        fail_startup();
+      } else {
+        DestroyWindow(hwnd);
+      }
       return 0;
     case WM_DESTROY:
       KillTimer(hwnd, kStartupTimerId);
@@ -464,11 +492,6 @@ bool prepare_user_data_folder() {
 
 DWORD WINAPI webview2_window_thread(LPVOID parameter) {
   const unsigned short port = static_cast<unsigned short>(reinterpret_cast<uintptr_t>(parameter));
-  if (!wait_for_local_app(port)) {
-    signal_startup(FALSE);
-    return 1;
-  }
-
   HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (FAILED(comResult)) {
     signal_startup(FALSE);
@@ -508,10 +531,18 @@ DWORD WINAPI webview2_window_thread(LPVOID parameter) {
       nullptr,
       instance,
       nullptr);
-  if (!g_window || !prepare_user_data_folder()) {
-    if (g_window) DestroyWindow(g_window);
+  if (!g_window) {
     CoUninitialize();
     signal_startup(FALSE);
+    return 1;
+  }
+
+  // Show a native loading screen immediately so startup never looks like a hung process.
+  ShowWindow(g_window, SW_SHOWMAXIMIZED);
+  UpdateWindow(g_window);
+  if (!prepare_user_data_folder() || !wait_for_local_app(port)) {
+    fail_startup();
+    CoUninitialize();
     return 1;
   }
 

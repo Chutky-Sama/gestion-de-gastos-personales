@@ -48,7 +48,7 @@ $ZIG_CMD c++ -target x86_64-windows-gnu -Os -s \
   "$BUILD_TMP/webview2_host.o" \
   "$BUILD_TMP/WebView2Loader.o" \
   desktop/neon_kakeibo.res \
-  -lws2_32 -lshell32 -lshlwapi -ladvapi32 -luser32 -lole32 -lversion \
+  -lws2_32 -lshell32 -lshlwapi -ladvapi32 -luser32 -lgdi32 -lole32 -lversion \
   -o NeonKakeibo.exe
 
 ls -lh NeonKakeibo.exe
