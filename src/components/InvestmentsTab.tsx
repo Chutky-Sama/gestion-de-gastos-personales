@@ -1030,7 +1030,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                 </div>
 
                 {/* Row 1: Product name, purchase currency, and measurement unit */}
-                <div className="merch-draft-buy-row-top">
+                <div className="merch-draft-buy-row-top" data-tour="investment-product-details">
                   <div>
                     <label className="field-label">¿Qué compras?</label>
                     <input
@@ -1081,7 +1081,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                 </div>
 
                 {/* Row 2: Wide dedicated inputs for Quantity, Unit Cost, and Extra Cost */}
-                <div className="merch-draft-buy-row-nums">
+                <div className="merch-draft-buy-row-nums" data-tour="investment-product-costs">
                   <div>
                     <label className="field-label">Cantidad ({d.unitLabel})</label>
                     <input
@@ -1182,7 +1182,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="merch-sale-prices-grid">
+                  <div className="merch-sale-prices-grid" data-tour="investment-sale-prices">
                     {salePriceCurrs.map((sCurr) => {
                       const sOpt = findCurrencyOption(sCurr);
                       const rawP = d.salePrices[sCurr] || '';
@@ -1485,7 +1485,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
       )}
 
       {/* 2. Toolbar & Filter Pills */}
-      <div className="debts-toolbar">
+      <div className="debts-toolbar" data-tour="investments-toolbar">
         <div className="segmented-control">
           <button
             type="button"
@@ -1529,6 +1529,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
         <button
           type="button"
           className={`btn ${isCreatorOpen ? 'btn-ghost' : 'btn-cyan'}`}
+          data-tour="investments-create-button"
           onClick={() => setIsCreatorOpen((v) => !v)}
         >
           {isCreatorOpen ? (
@@ -1545,7 +1546,11 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
 
       {/* 3. Collapsible Creator Panel */}
       {isCreatorOpen && (
-        <form onSubmit={handleCreate} className="neon-card debts-creator-card">
+        <form
+          onSubmit={handleCreate}
+          className="neon-card debts-creator-card"
+          data-tour="investments-create-form"
+        >
           <div
             style={{
               display: 'flex',
@@ -1558,7 +1563,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
           >
             <h4 style={{ margin: 0, fontSize: '0.98rem' }}>Registrar Nueva Inversión</h4>
 
-            <div className="segmented-control">
+            <div className="segmented-control" data-tour="investment-mode">
               <button
                 type="button"
                 className={`seg-btn ${invMode === 'merchandise' ? 'active' : ''}`}
@@ -1656,6 +1661,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
             <button
               type="button"
               className="btn btn-sm btn-ghost"
+              data-tour="investment-advanced-toggle"
               onClick={() => setShowAdvancedRisk((v) => !v)}
             >
               <SlidersHorizontal size={13} />{' '}
@@ -1665,7 +1671,11 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
             </button>
 
             {showAdvancedRisk && (
-              <div className="debts-form-grid" style={{ marginTop: '10px' }}>
+              <div
+                className="debts-form-grid"
+                data-tour="investment-advanced-options"
+                style={{ marginTop: '10px' }}
+              >
                 <div>
                   <label className="field-label">Nivel de riesgo</label>
                   <select
@@ -1797,7 +1807,12 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
               >
                 Cancelar
               </button>
-              <button type="submit" disabled={creating} className="btn btn-cyan">
+              <button
+                type="submit"
+                disabled={creating}
+                className="btn btn-cyan"
+                data-tour="investments-save"
+              >
                 <Check size={15} /> {creating ? 'Guardando...' : 'Guardar Inversión'}
               </button>
             </div>
@@ -1807,7 +1822,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
 
       {/* 4. Investment Cards Grid */}
       {filteredPositions.length === 0 ? (
-        <div className="neon-card empty-state">
+        <div className="neon-card empty-state" data-tour="investments-list">
           <h4 style={{ margin: '0 0 6px', color: 'var(--text-primary)' }}>
             No hay inversiones en esta vista
           </h4>
@@ -1818,7 +1833,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="debts-cards-grid">
+        <div className="debts-cards-grid" data-tour="investments-list">
           {filteredPositions.map((pos) => {
             const inv = pos.investment;
             const riskMeta = INVESTMENT_RISK_META[pos.riskLevel];

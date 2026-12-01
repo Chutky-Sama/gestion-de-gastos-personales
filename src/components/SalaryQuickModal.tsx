@@ -9,6 +9,7 @@ interface SalaryQuickModalProps {
   onClose: () => void;
   db: AppDatabase;
   monthLabel: string;
+  suppressAutoFocus?: boolean;
   onSave: (payload: {
     ledgerName: string;
     currencyCode: string;
@@ -25,6 +26,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
   onClose,
   db,
   monthLabel,
+  suppressAutoFocus = false,
   onSave,
 }) => {
   const profile = db.profile;
@@ -131,7 +133,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
+          <div data-tour="salary-settings-form">
             <label className="field-label">Nombre de tu libreta</label>
             <input
               type="text"
@@ -144,6 +146,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
 
           {/* Active Currencies Manager */}
           <div
+            data-tour="salary-settings-currencies"
             style={{
               padding: '12px 14px',
               background: 'var(--bg-elevated)',
@@ -223,6 +226,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
 
           {/* Parallel Salary Split: Efectivo + Transferencia */}
           <div
+            data-tour="salary-settings-salary"
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
@@ -242,7 +246,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
                 type="number"
                 step="0.01"
                 min="0"
-                autoFocus
+                autoFocus={!suppressAutoFocus}
                 className="neon-input mono-input"
                 placeholder="0.00"
                 value={salEfStr}
@@ -287,6 +291,7 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
           </div>
 
           <div
+            data-tour="salary-settings-options"
             style={{
               padding: '12px 14px',
               background: 'var(--bg-elevated)',
@@ -318,7 +323,10 @@ export const SalaryQuickModal: React.FC<SalaryQuickModalProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+          <div
+            data-tour="salary-settings-actions"
+            style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}
+          >
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Cancelar
             </button>

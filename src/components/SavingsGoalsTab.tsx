@@ -373,7 +373,7 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
       </div>
 
       {/* 2. Toolbar */}
-      <div className="debts-toolbar">
+      <div className="debts-toolbar" data-tour="goals-toolbar">
         <div className="segmented-control">
           <button
             type="button"
@@ -396,6 +396,7 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
         <button
           type="button"
           className={`btn ${isCreatorOpen ? 'btn-ghost' : 'btn-cyan'}`}
+          data-tour="goals-create-button"
           onClick={() => setIsCreatorOpen((v) => !v)}
         >
           {isCreatorOpen ? (
@@ -412,7 +413,11 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
 
       {/* 3. Creator */}
       {isCreatorOpen && (
-        <form onSubmit={handleCreate} className="neon-card debts-creator-card">
+        <form
+          onSubmit={handleCreate}
+          className="neon-card debts-creator-card"
+          data-tour="goals-create-form"
+        >
           <h4 style={{ margin: '0 0 14px', fontSize: '0.98rem' }}>
             Crear Nueva Meta de Ahorro / Alcancía
           </h4>
@@ -573,7 +578,12 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
               >
                 Cancelar
               </button>
-              <button type="submit" disabled={creating} className="btn btn-cyan">
+              <button
+                type="submit"
+                disabled={creating}
+                className="btn btn-cyan"
+                data-tour="goals-save"
+              >
                 <Check size={15} /> {creating ? 'Guardando...' : 'Crear Alcancía'}
               </button>
             </div>
@@ -583,7 +593,7 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
 
       {/* 4. Goals Cards */}
       {visibleItems.length === 0 ? (
-        <div className="neon-card empty-state">
+        <div className="neon-card empty-state" data-tour="goals-list">
           <h4 style={{ margin: '0 0 6px', color: 'var(--text-primary)' }}>
             {viewFilter === 'active'
               ? 'Aún no tienes alcancías activas'
@@ -595,7 +605,7 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="debts-cards-grid">
+        <div className="debts-cards-grid" data-tour="goals-list">
           {visibleItems.map((item) => {
             const g = item.goal;
             const cMeta = COLOR_META[g.color || 'emerald'];
@@ -703,6 +713,7 @@ export const SavingsGoalsTab: React.FC<SavingsGoalsTabProps> = ({
                   <button
                     type="button"
                     className="btn btn-sm btn-emerald"
+                    data-tour="goals-deposit-button"
                     onClick={() => openEventModal(item, 'deposit')}
                   >
                     <Plus size={14} /> Guardar Dinero

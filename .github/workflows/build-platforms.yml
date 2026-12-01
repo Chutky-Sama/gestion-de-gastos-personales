@@ -14,6 +14,7 @@ permissions:
 jobs:
   linux:
     name: Linux AppImage and Debian package
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.2]')
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source
@@ -101,11 +102,17 @@ jobs:
         run: npm run build:android
 
       - name: Build installable APK
+        env:
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]') }}
         run: |
           chmod +x android/gradlew
           cd android
+          gradle_args=()
+          if [ "$PUBLISH_RELEASE" != "true" ]; then
+            gradle_args=(-PpreviewPackage=true)
+          fi
           set +e
-          ./gradlew --no-daemon assembleDebug --stacktrace > "$RUNNER_TEMP/gradle-build.log" 2>&1
+          ./gradlew --no-daemon assembleDebug "${gradle_args[@]}" --stacktrace > "$RUNNER_TEMP/gradle-build.log" 2>&1
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
@@ -119,23 +126,30 @@ jobs:
           fi
 
       - name: Verify APK
+        env:
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]') }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          EXPECTED_PACKAGE=com.neonkakeibo.app.preview
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            EXPECTED_PACKAGE=com.neonkakeibo.app
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
 
       - name: Stage Android APK
         run: |
           mkdir -p release-assets
           cp android/app/build/outputs/apk/debug/app-debug.apk \
-            release-assets/NeonKakeibo-2.9.2-android.apk
+            release-assets/NeonKakeibo-2.9.2-preview-android.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: release-assets/NeonKakeibo-2.9.2-android.apk
+          path: release-assets/NeonKakeibo-2.9.2-preview-android.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -171,6 +185,8 @@ jobs:
           RELEASE_TAG: v2.9.2
         run: |
           set -euo pipefail
+          mv release-assets/NeonKakeibo-2.9.2-preview-android.apk \
+            release-assets/NeonKakeibo-2.9.2-android.apk
           (
             cd release-assets
             sha256sum NeonKakeibo.exe NeonKakeibo-2.9.2-* > SHA256SUMS.txt

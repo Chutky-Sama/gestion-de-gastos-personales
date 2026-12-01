@@ -961,7 +961,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
       <div className="composer-panel">
         <div className="composer-top">
           <div className="composer-control-groups">
-            <div className="type-switch">
+            <div className="type-switch" data-tour="ledger-entry-kind">
               <button
                 type="button"
                 className={`type-switch-btn ${entryMode === 'expense' ? 'active-expense' : ''}`}
@@ -990,6 +990,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
             {entryMode !== 'channel_transfer' && (
               <div
                 className="type-switch"
+                data-tour="ledger-payment-kind"
                 title="Elige Efectivo, Transferencia o Pago Mixto (ambos en la misma operación)"
               >
                 <button
@@ -1039,6 +1040,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-cyan"
+            data-tour="ledger-balance-adjust"
             onClick={() => onOpenAdjustModal()}
           >
             <SlidersHorizontal size={14} /> Cuadrar Saldo
@@ -1047,7 +1049,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
 
         {/* Fichas Rápidas de Gastos Cotidianos (1 Clic) */}
         {entryMode === 'expense' && (
-          <div className="quick-presets-strip">
+          <div className="quick-presets-strip" data-tour="ledger-quick-presets">
             <span className="quick-presets-label">
               <Sparkles size={13} className="text-amber" /> Frecuentes:
             </span>
@@ -1193,7 +1195,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmitEntry}>
+        <form onSubmit={handleSubmitEntry} data-tour="ledger-entry-form">
           {entryMode === 'channel_transfer' ? (
             <div>
               <div className="composer-transfer-grid">
@@ -1651,6 +1653,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
                     type="submit"
                     disabled={submitting}
                     className={`btn ${entryMode === 'income' ? 'btn-emerald' : 'btn-magenta'}`}
+                    data-tour="ledger-save-entry"
                     style={{ height: '40px', width: '100%' }}
                   >
                     <Plus size={16} />
@@ -1732,7 +1735,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
       )}
 
       {/* Main Parallel Running-Balance Ledger Book */}
-      <div className="ledger-book">
+      <div className="ledger-book" data-tour="ledger-history">
         <div className="ledger-book-header">
           <div className="ledger-book-title">
             <BookOpen size={19} className="text-cyan" />

@@ -3241,7 +3241,7 @@ textarea {
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 780px) {
   .ledger-overview-grid,
   .debts-kpi-grid,
   .debts-form-grid,
@@ -3413,7 +3413,7 @@ textarea {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 780px) {
   .merch-draft-buy-grid,
   .merch-draft-buy-row-top,
   .merch-draft-buy-row-nums {
@@ -5357,8 +5357,8 @@ html[data-theme-mode="mixed"] .modal-panel .neon-select {
   .welcome-guide-step-content { animation: none; }
 }
 
-/* Keep the Android/WebView ledger inside narrow phone viewports. */
-@media (max-width: 680px) {
+/* Keep Android/WebView layouts inside narrow phone viewports. */
+@media (max-width: 780px) {
   html,
   body,
   #root {
@@ -5378,6 +5378,28 @@ html[data-theme-mode="mixed"] .modal-panel .neon-select {
     min-width: 0;
     max-width: 100%;
     padding: 16px 12px 52px;
+  }
+
+  .context-header-right,
+  .context-header-right > * {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-main-area .btn,
+  .app-main-area .seg-btn {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .app-main-area .neon-input,
+  .app-main-area .neon-select,
+  .app-main-area .neon-textarea {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .app-content-body,
@@ -5474,5 +5496,251 @@ html[data-theme-mode="mixed"] .modal-panel .neon-select {
   .composer-control-groups > .btn,
   .composer-top > .btn {
     align-self: flex-start;
+  }
+
+  .live-balances-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    gap: 0;
+  }
+
+  .balance-chip {
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 4px;
+    white-space: normal;
+  }
+
+  .balance-chip-label {
+    font-size: 0.68rem;
+  }
+
+  .balance-chip .mono {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.76rem;
+  }
+
+  .balance-chip-sep {
+    display: none;
+  }
+
+  .debts-creator-card {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .debts-creator-card .btn,
+  .debts-creator-card .seg-btn {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .debts-creator-card .segmented-control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .debts-creator-card .seg-btn {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .debts-creator-card .merch-sale-prices-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .debts-creator-card .merch-sale-price-item {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .debts-creator-card .merch-sale-projection-line {
+    overflow-wrap: anywhere;
+  }
+
+  .currency-board-card,
+  .currency-board-card > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .currency-board-header,
+  .currency-board-header > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .currency-board-card h3 {
+    overflow-wrap: anywhere;
+  }
+
+  .currency-board-add {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .currency-board-add .neon-select {
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  .currency-board-add .btn {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .currency-board-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .currency-rate-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .currency-rate-card-actions {
+    flex-wrap: wrap;
+    align-items: flex-start !important;
+  }
+
+  .currency-rate-card-actions .btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .exchange-fields-grid,
+  .exchange-rate-override-grid,
+  .currency-comparator-price-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .currency-comparator-foreign-price {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .currency-comparator-foreign-price input {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .currency-comparator-foreign-price select {
+    flex: 0 0 88px;
+    width: 88px !important;
+  }
+
+  .currency-comparator-methods {
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .currency-comparator-methods .btn {
+    flex: 1 1 170px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .exchange-submit-button {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Guided first-run tour: spotlight one safe target and keep the rest of the app blocked. */
+.welcome-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.welcome-guide-shade {
+  position: fixed;
+  z-index: 0;
+  background: rgba(3, 8, 18, 0.82);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+}
+
+.welcome-guide-spotlight {
+  position: fixed;
+  z-index: 1;
+  border: 2px solid var(--neon-cyan);
+  border-radius: 14px;
+  background: rgba(56, 189, 248, 0.035);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.24), 0 0 26px rgba(56, 189, 248, 0.34);
+  pointer-events: auto;
+  transition: top 180ms ease, left 180ms ease, width 180ms ease, height 180ms ease;
+}
+
+.welcome-guide-card {
+  position: fixed;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: min(620px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 28px);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.welcome-guide-step-content {
+  max-height: min(54vh, calc(100dvh - 260px));
+}
+
+@media (max-width: 520px) {
+  .welcome-guide-card {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+    padding: 18px 15px 14px;
+  }
+
+  .welcome-guide-progress-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .welcome-guide-step-content {
+    max-height: min(50vh, calc(100dvh - 250px));
+  }
+
+  .welcome-guide-step-icon {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-guide-spotlight {
+    transition: none;
   }
 }

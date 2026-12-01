@@ -95,7 +95,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
   };
 
   return (
-    <div className="fixed-bills-bar">
+    <div className="fixed-bills-bar" data-tour="ledger-fixed-bills">
       <div className="fixed-bills-header" onClick={() => setIsOpen((v) => !v)}>
         <div
           className="fixed-bills-summary"
@@ -130,6 +130,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
               type="button"
               disabled={busy}
               className="btn btn-sm btn-emerald"
+              data-tour="fixed-bills-apply-all"
               style={{ padding: '4px 10px', fontSize: '0.75rem' }}
               onClick={async () => {
                 setBusy(true);
@@ -147,6 +148,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-ghost"
+            data-tour="fixed-bills-toggle"
             style={{ padding: '4px 9px', fontSize: '0.75rem' }}
             onClick={() => setIsOpen((v) => !v)}
           >
@@ -166,7 +168,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
       {isOpen && (
         <div className="fixed-bills-body">
           {status.items.length > 0 && (
-            <div className="fixed-bills-grid">
+            <div className="fixed-bills-grid" data-tour="fixed-bills-list">
               {status.items.map((it) => {
                 const b = it.bill;
                 const overrideVal = customAmounts[b.id];
@@ -220,6 +222,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
                           type="button"
                           disabled={busy}
                           className="btn btn-sm btn-cyan"
+                          data-tour="fixed-bills-pay"
                           style={{ padding: '5px 10px' }}
                           onClick={async () => {
                             const num = parseFloat(effectiveAmt);
@@ -272,6 +275,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
+                data-tour="fixed-bills-add"
                 onClick={() => setShowAddForm(true)}
               >
                 <Plus size={14} /> Agregar pago fijo recurrente

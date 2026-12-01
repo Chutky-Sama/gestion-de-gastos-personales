@@ -409,7 +409,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   return (
     <div className="reports-printable-area">
       {/* Top Filter & Control Header */}
-      <div className="neon-card card-cyan no-print-border" style={{ marginBottom: '16px' }}>
+      <div
+        className="neon-card card-cyan no-print-border"
+        data-tour="reports-controls"
+        style={{ marginBottom: '16px' }}
+      >
         <div
           style={{
             display: 'flex',
@@ -498,7 +502,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       </div>
 
       {/* Panorama Ejecutivo Actualizado (Inversiones · Alcancías · Deudas · Pagos Fijos) */}
-      <div className="debts-kpi-grid" style={{ marginBottom: '18px' }}>
+      <div className="debts-kpi-grid" data-tour="reports-summary" style={{ marginBottom: '18px' }}>
         <div className="neon-card">
           <div className="kpi-header">
             <span className="kpi-label">Inversiones y Compra-Venta</span>
@@ -820,7 +824,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
       {/* Row 1: Interactive Donut Chart + Daily Evolution Area/Line Chart */}
       <div className="two-col-grid" style={{ marginBottom: '20px' }}>
         {/* CHART 1: Interactive SVG Donut Chart */}
-        <div className="neon-card card-violet">
+        <div className="neon-card card-violet" data-tour="reports-charts">
           <div
             style={{
               display: 'flex',

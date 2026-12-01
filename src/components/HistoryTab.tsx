@@ -234,7 +234,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
   return (
     <div>
       {/* Buscador Global Multi-Mes y Multi-Moneda */}
-      <div className="neon-card" style={{ marginBottom: '20px' }}>
+      <div className="neon-card" data-tour="history-search" style={{ marginBottom: '20px' }}>
         <div
           style={{
             display: 'flex',
@@ -377,7 +377,11 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
       </div>
 
       {/* Day-1 Continuity Banner */}
-      <div className="neon-card card-emerald" style={{ marginBottom: '20px' }}>
+      <div
+        className="neon-card card-emerald"
+        data-tour="history-continuity"
+        style={{ marginBottom: '20px' }}
+      >
         <div
           style={{
             display: 'flex',
@@ -439,7 +443,10 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div
+            data-tour="history-backups"
+            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}
+          >
             <button
               type="button"
               className="btn btn-cyan btn-sm"

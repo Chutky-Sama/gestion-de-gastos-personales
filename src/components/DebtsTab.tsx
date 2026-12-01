@@ -544,7 +544,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
       </div>
 
       {/* 2. Segmented View Bar & Action Controls */}
-      <div className="debts-toolbar">
+      <div className="debts-toolbar" data-tour="debts-toolbar">
         <div className="segmented-control">
           <button
             type="button"
@@ -593,6 +593,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
           <button
             type="button"
             className={`btn ${isCreatorOpen ? 'btn-ghost' : 'btn-cyan'}`}
+            data-tour="debts-create-button"
             onClick={handleOpenCreatorForCurrentTab}
           >
             {isCreatorOpen ? (
@@ -610,7 +611,11 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
 
       {/* 3. Collapsible Creator Panel */}
       {isCreatorOpen && (
-        <form onSubmit={handleCreate} className="neon-card debts-creator-card">
+        <form
+          onSubmit={handleCreate}
+          className="neon-card debts-creator-card"
+          data-tour="debts-create-form"
+        >
           <div
             style={{
               display: 'flex',
@@ -931,7 +936,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
 
       {/* 4. Cards List */}
       {visibleItems.length === 0 ? (
-        <div className="neon-card empty-state">
+        <div className="neon-card empty-state" data-tour="debts-list">
           <h4 style={{ margin: '0 0 6px', color: 'var(--text-primary)' }}>
             {viewMode === 'payable'
               ? 'No tienes deudas pendientes por pagar'
@@ -946,7 +951,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="debts-cards-grid">
+        <div className="debts-cards-grid" data-tour="debts-list">
           {visibleItems.map((item) => {
             const d = item.debt;
             const isPayable = d.kind === 'payable';
@@ -1160,6 +1165,7 @@ export const DebtsTab: React.FC<DebtsTabProps> = ({
                       <button
                         type="button"
                         className={`btn btn-sm ${isPayable ? 'btn-cyan' : 'btn-emerald'}`}
+                        data-tour="debts-payment-button"
                         onClick={() => openEventModal(item, 'payment')}
                       >
                         <Check size={14} />

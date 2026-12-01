@@ -125,7 +125,7 @@ export const ExtendedDatePicker: React.FC<ExtendedDatePickerProps> = ({
 
   return (
     <>
-      <div className="month-switcher">
+      <div className="month-switcher" data-tour="month-picker">
         <button
           type="button"
           className="month-nav-btn"
