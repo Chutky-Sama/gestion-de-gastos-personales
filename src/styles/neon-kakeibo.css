@@ -754,6 +754,13 @@ textarea {
   flex-wrap: wrap;
 }
 
+.composer-control-groups {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .type-switch {
   display: inline-flex;
   background: var(--bg-input);
@@ -5348,4 +5355,124 @@ html[data-theme-mode="mixed"] .modal-panel .neon-select {
 
 @media (prefers-reduced-motion: reduce) {
   .welcome-guide-step-content { animation: none; }
+}
+
+/* Keep the Android/WebView ledger inside narrow phone viewports. */
+@media (max-width: 680px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .workspace-layout {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .app-main-area {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 16px 12px 52px;
+  }
+
+  .app-content-body,
+  .ledger-tab-root {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-content-body > *,
+  .ledger-tab-root > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .month-kickoff-banner,
+  .fixed-bills-bar,
+  .composer-panel {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .month-kickoff-banner > *,
+  .fixed-bills-header > *,
+  .composer-top > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .month-kickoff-banner > div:first-child {
+    flex: 1 1 100%;
+  }
+
+  .month-kickoff-banner > div:last-child {
+    width: 100%;
+  }
+
+  .fixed-bills-header > .fixed-bills-summary {
+    flex: 1 1 100%;
+  }
+
+  .fixed-bills-summary > span {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .fixed-bills-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .composer-panel {
+    padding: 14px 12px;
+  }
+
+  .composer-top {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .composer-control-groups {
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .composer-control-groups > .type-switch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .composer-control-groups .type-switch-btn {
+    min-width: 0;
+    padding: 7px 5px;
+    gap: 4px;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(0.64rem, 2.7vw, 0.78rem);
+    line-height: 1.2;
+  }
+
+  .composer-control-groups .type-switch-btn svg {
+    flex-shrink: 0;
+  }
+
+  .composer-control-groups > .btn,
+  .composer-top > .btn {
+    align-self: flex-start;
+  }
 }

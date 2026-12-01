@@ -97,7 +97,10 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
   return (
     <div className="fixed-bills-bar">
       <div className="fixed-bills-header" onClick={() => setIsOpen((v) => !v)}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div
+          className="fixed-bills-summary"
+          style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}
+        >
           <CalendarClock size={16} className="text-cyan" />
           <strong style={{ fontSize: '0.88rem' }}>Pagos Fijos del Mes</strong>
 
@@ -118,6 +121,7 @@ export const FixedBillsPanel: React.FC<FixedBillsPanelProps> = ({
         </div>
 
         <div
+          className="fixed-bills-actions"
           style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
           onClick={(e) => e.stopPropagation()}
         >

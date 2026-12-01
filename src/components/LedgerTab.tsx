@@ -960,7 +960,7 @@ export const LedgerTab: React.FC<LedgerTabProps> = ({
       {/* Quick Entry Composer */}
       <div className="composer-panel">
         <div className="composer-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div className="composer-control-groups">
             <div className="type-switch">
               <button
                 type="button"
