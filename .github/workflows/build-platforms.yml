@@ -153,6 +153,39 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  preview-download:
+    name: Provide a direct Android preview download
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[apk-preview]')
+    needs: android
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download Android preview APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Publish the APK-only preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_TAG: apk-preview-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          APK=release-assets/NeonKakeibo-2.9.2-preview-android.apk
+          test -s "$APK"
+          if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$PREVIEW_TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$PREVIEW_TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Neon Kakeibo · APK de prueba" \
+              --notes "Vista previa solo para Android. Se instala como Neon Kakeibo Preview y no reemplaza la aplicación estable. Esta descarga no contiene paquetes para Linux ni Windows." \
+              --prerelease
+          fi
+
   publish:
     name: Attach packages to v2.9.2 and verify downloads
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]')
