@@ -104,7 +104,15 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew --no-daemon assembleDebug
+          set +e
+          ./gradlew --no-daemon assembleDebug --stacktrace > "$RUNNER_TEMP/gradle-build.log" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            detail="$(tail -n 30 "$RUNNER_TEMP/gradle-build.log" | tr '\r\n' ' ' | cut -c1-5000)"
+            echo "::error title=Android Gradle failure::$detail"
+            exit "$status"
+          fi
 
       - name: Verify APK
         run: |
