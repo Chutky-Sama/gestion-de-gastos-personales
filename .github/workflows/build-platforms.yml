@@ -1,0 +1,184 @@
+name: Build and publish Linux and Android packages
+
+on:
+  push:
+    branches:
+      - arena/0c0efd92-gestion-de-gastos-personales
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux AppImage and Debian package
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Download AppImage tool
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output "$RUNNER_TEMP/appimagetool"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      - name: Build Linux packages
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: npm run build:linux
+
+      - name: Check Linux package metadata
+        run: |
+          dpkg-deb --info artifacts/linux/NeonKakeibo-2.9.2-amd64.deb
+          test -s artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage
+          file artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage
+
+      - name: Stage Linux packages
+        run: |
+          mkdir -p release-assets
+          cp artifacts/linux/NeonKakeibo-2.9.2-amd64.deb release-assets/
+          cp artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage release-assets/
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build web app and sync Capacitor
+        run: npm run build:android
+
+      - name: Build installable APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+      - name: Stage Android APK
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            release-assets/NeonKakeibo-2.9.2-android.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets/NeonKakeibo-2.9.2-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Attach packages to v2.9.2 and verify downloads
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]')
+    needs:
+      - linux
+      - android
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source and Windows executable
+        uses: actions/checkout@v4
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: release-assets
+
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Add the tested Windows executable
+        run: cp NeonKakeibo.exe release-assets/NeonKakeibo.exe
+
+      - name: Upload assets and verify direct downloads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v2.9.2
+        run: |
+          set -euo pipefail
+          (
+            cd release-assets
+            sha256sum NeonKakeibo.exe NeonKakeibo-2.9.2-* > SHA256SUMS.txt
+          )
+          gh release upload "$RELEASE_TAG" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+          mkdir -p release-downloads
+          for asset in \
+            NeonKakeibo.exe \
+            NeonKakeibo-2.9.2-amd64.deb \
+            NeonKakeibo-2.9.2-x86_64.AppImage \
+            NeonKakeibo-2.9.2-android.apk \
+            SHA256SUMS.txt; do
+            curl --fail --location --retry 3 \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${asset}" \
+              --output "release-downloads/${asset}"
+          done
+          (
+            cd release-downloads
+            sha256sum --check SHA256SUMS.txt
+          )
