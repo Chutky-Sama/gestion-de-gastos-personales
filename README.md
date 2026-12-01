@@ -44,7 +44,7 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
 * **Arrastre Automático de Saldos y Tutorial de Inicio (`v2.9.2`):**
   * Al cambiar tus movimientos, el saldo de cierre se actualiza automáticamente como saldo inicial del mes siguiente, separado entre **Efectivo** y **Transferencia**. Puedes desactivar el arrastre por mes para fijar un saldo manual.
-  * Un tutorial en español explica la libreta, el registro diario, el presupuesto y los informes. Se puede omitir y volver a abrir desde el menú lateral.
+  * Un tutorial detallado en español recorre en 9 pasos la configuración, el Libro Diario, efectivo/transferencia, el presupuesto, los módulos, los informes y los respaldos. Se puede omitir, navegar con las flechas y volver a abrir desde el menú lateral.
 * **Motor de 10 Temas Visuales y Brújula `50 / 30 / 20` (`v2.9.0`):**
   * **10 Temas Visuales (`Neon` predeterminado):** Cambia al instante entre *Neon Kakeibo*, *Clásico Claro (Papel)*, *Clásico Oscuro (Carbón)*, *Oscuro/Claro Mixto (Ejecutivo)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Dracula*, *Nord*, *Tokyo Night* y *Gruvbox Dark*.
   * **Brújula Regla `50 / 30 / 20`:** Guía flexible de *Necesidades · Deseos · Ahorro + Inversiones* adaptada a ingresos variables cada mes, con botón para sumar o excluir el saldo acumulado anterior y selector desplegable de porcentajes (`50/30/20`, `60/20/20`, `70/20/10` o personalizados) y tratamiento de deudas.
