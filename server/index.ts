@@ -377,7 +377,7 @@ async function startServer() {
 
   const httpServer = http.createServer(app);
 
-  const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--production');
+  const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const vite = await createViteServer({
       server: {

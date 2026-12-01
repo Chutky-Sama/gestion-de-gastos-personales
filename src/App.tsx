@@ -8,7 +8,6 @@ import {
   Check,
   CreditCard,
   Edit3,
-  GraduationCap,
   HardDrive,
   History,
   Layers,
@@ -53,7 +52,6 @@ import { HistoryTab } from './components/HistoryTab';
 import { InvestmentsTab } from './components/InvestmentsTab';
 import { LedgerTab } from './components/LedgerTab';
 import { ReportsTab } from './components/ReportsTab';
-import { QuickStartGuide } from './components/QuickStartGuide';
 import { SalaryQuickModal } from './components/SalaryQuickModal';
 import { SavingsGoalsTab } from './components/SavingsGoalsTab';
 import { formatMoney } from './utils/format';
@@ -118,7 +116,6 @@ export const App: React.FC = () => {
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isQuickStartGuideOpen, setIsQuickStartGuideOpen] = useState(false);
 
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
   const [adjustDefaultChannel, setAdjustDefaultChannel] = useState<PaymentMethod>('efectivo');
@@ -173,28 +170,6 @@ export const App: React.FC = () => {
     fetchInitial();
   }, [fetchInitial]);
 
-  useEffect(() => {
-    if (db && db.profile.welcomeGuideSeen !== true) {
-      setIsQuickStartGuideOpen(true);
-    }
-  }, [db !== null, db?.profile?.welcomeGuideSeen]);
-
-  const finishQuickStartGuide = async (goToLedger = false) => {
-    setIsQuickStartGuideOpen(false);
-    if (goToLedger) {
-      setActiveTab('ledger');
-      setMobileMenuOpen(false);
-    }
-    if (!db || db.profile.welcomeGuideSeen === true) return;
-
-    try {
-      const next = await api.updateProfile({ welcomeGuideSeen: true });
-      setDb(next);
-    } catch {
-      showToast('La guía se cerró, pero no se pudo guardar esta preferencia.');
-    }
-  };
-
   const handleSelectCurrency = async (currencyCode: string) => {
     if (!db || db.profile.currencyCode === currencyCode) return;
     try {
@@ -214,9 +189,13 @@ export const App: React.FC = () => {
 
   const handleSelectMonth = async (targetMonthKey: string) => {
     if (!db) return;
-    // Re-sync even an existing month so earlier balance corrections flow through the carryover chain.
-    const updated = await api.ensureMonth(targetMonthKey);
-    setDb(updated);
+    const ws = getActiveWorkspace(db);
+    if (!ws.months[targetMonthKey]) {
+      const sortedKeys = Object.keys(ws.months).sort();
+      const prevKey = sortedKeys.filter((k) => k < targetMonthKey).pop();
+      const updated = await api.ensureMonth(targetMonthKey, prevKey);
+      setDb(updated);
+    }
     setActiveMonthKey(targetMonthKey);
   };
 
@@ -528,17 +507,6 @@ export const App: React.FC = () => {
 
         {/* Sidebar Footer */}
         <div className="sidebar-footer">
-          <button
-            type="button"
-            className="sidebar-settings-btn sidebar-guide-btn"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setIsQuickStartGuideOpen(true);
-            }}
-          >
-            <GraduationCap size={15} />
-            <span>Guía para empezar</span>
-          </button>
           <button
             type="button"
             className="sidebar-settings-btn"
@@ -994,7 +962,6 @@ export const App: React.FC = () => {
                 const next = await api.updateMonthPlan(activeMonth.monthKey, {
                   carryoverEfectivo: prevSum.currentEfectivoBalance,
                   carryoverTransferencia: prevSum.currentTransferenciaBalance,
-                  autoCarryover: false,
                 });
                 setDb(next);
                 showToast(
@@ -1283,18 +1250,6 @@ export const App: React.FC = () => {
           )}
         </main>
       </div>
-
-      {/* Tutorial inicial: se abre una sola vez y queda disponible desde el menú lateral. */}
-      {isQuickStartGuideOpen && (
-        <QuickStartGuide
-          onDismiss={() => {
-            void finishQuickStartGuide(false);
-          }}
-          onStart={() => {
-            void finishQuickStartGuide(true);
-          }}
-        />
-      )}
 
       {/* Modals */}
       <AdjustBalanceModal
