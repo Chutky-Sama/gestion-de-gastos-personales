@@ -24,7 +24,6 @@ import {
   SavingsGoalEventKind,
   TransferDirection,
 } from '../shared/types';
-import { desktopEngine } from './desktopEngine';
 
 const LOCAL_MIRROR_KEY = 'neon_kakeibo_mirror_v2';
 
@@ -34,51 +33,8 @@ export interface DesktopInfo {
   dataDir?: string;
 }
 
-let resolvedDesktopInfo: DesktopInfo | null = null;
-let heartbeatStarted = false;
-
 export async function getDesktopInfo(): Promise<DesktopInfo> {
-  if (resolvedDesktopInfo) return resolvedDesktopInfo;
-  try {
-    const res = await fetch('/api/desktop/info');
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.isDesktop === true) {
-        resolvedDesktopInfo = {
-          isDesktop: true,
-          storagePath: data.storagePath,
-          dataDir: data.dataDir,
-        };
-        startDesktopHeartbeat();
-        return resolvedDesktopInfo;
-      }
-    }
-  } catch {
-    // Not in desktop exe
-  }
-  resolvedDesktopInfo = { isDesktop: false };
-  return resolvedDesktopInfo;
-}
-
-function startDesktopHeartbeat(): void {
-  if (heartbeatStarted) return;
-  heartbeatStarted = true;
-
-  try {
-    const es = new EventSource('/api/desktop/events');
-    window.addEventListener('pagehide', () => {
-      es.close();
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/desktop/window-closed', '');
-      }
-    });
-  } catch {
-    const ping = () => {
-      fetch('/api/desktop/ping', { method: 'POST', keepalive: true }).catch(() => {});
-    };
-    ping();
-    window.setInterval(ping, 3000);
-  }
+  return { isDesktop: false };
 }
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
@@ -130,64 +86,40 @@ async function requestRawJson<T>(url: string, options?: RequestInit): Promise<T>
 export const api = {
   getDesktopInfo,
 
-  openDataFolder: async (): Promise<void> => {
-    await fetch('/api/desktop/open-folder', { method: 'POST' });
-  },
+  openDataFolder: async (): Promise<void> => {},
 
   getBackupConfig: async (): Promise<AutoBackupConfig> => {
-    const info = await getDesktopInfo();
-    const url = info.isDesktop ? '/api/desktop/backup/config' : '/api/backup/config';
-    return requestRawJson<AutoBackupConfig>(url);
+    return requestRawJson<AutoBackupConfig>('/api/backup/config');
   },
 
   saveBackupConfig: async (payload: Partial<AutoBackupConfig>): Promise<AutoBackupConfig> => {
-    const info = await getDesktopInfo();
-    const url = info.isDesktop ? '/api/desktop/backup/config' : '/api/backup/config';
-    return requestRawJson<AutoBackupConfig>(url, {
+    return requestRawJson<AutoBackupConfig>('/api/backup/config', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
   },
 
-  pickBackupFolder: async (): Promise<{ cancelled: boolean; path?: string }> => {
-    const info = await getDesktopInfo();
-    if (!info.isDesktop) {
-      return { cancelled: true };
-    }
-    return requestRawJson<{ cancelled: boolean; path?: string }>(
-      '/api/desktop/backup/pick-folder',
-      { method: 'POST' }
-    );
-  },
+  pickBackupFolder: async (): Promise<{ cancelled: boolean; path?: string }> => ({
+    cancelled: true,
+  }),
 
   runBackupNow: async (): Promise<{
     ok: boolean;
     filePath?: string;
     config: AutoBackupConfig;
   }> => {
-    const info = await getDesktopInfo();
-    const url = info.isDesktop ? '/api/desktop/backup/run-now' : '/api/backup/run-now';
-    return requestRawJson<{ ok: boolean; filePath?: string; config: AutoBackupConfig }>(url, {
+    return requestRawJson<{ ok: boolean; filePath?: string; config: AutoBackupConfig }>('/api/backup/run-now', {
       method: 'POST',
     });
   },
 
-  openBackupFolder: async (): Promise<void> => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) {
-      await fetch('/api/desktop/backup/open-folder', { method: 'POST' });
-    }
-  },
+  openBackupFolder: async (): Promise<void> => {},
 
   getState: async () => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.getState();
     return requestJson<AppDatabase>('/api/state');
   },
 
   selectCurrency: async (currencyCode: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.selectCurrency(currencyCode);
     return requestJson<AppDatabase>('/api/currency/select', {
       method: 'PUT',
       body: JSON.stringify({ currencyCode }),
@@ -195,10 +127,6 @@ export const api = {
   },
 
   updateEnabledCurrencies: async (enabledCurrencies: string[], activeCurrency?: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) {
-      return desktopEngine.updateEnabledCurrencies(enabledCurrencies, activeCurrency);
-    }
     return requestJson<AppDatabase>('/api/currency/enabled', {
       method: 'PUT',
       body: JSON.stringify({ enabledCurrencies, activeCurrency }),
@@ -219,8 +147,6 @@ export const api = {
     welcomeGuideSeen?: boolean;
     syncMonthKey?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateProfile(payload);
     return requestJson<AppDatabase>('/api/profile', {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -228,8 +154,6 @@ export const api = {
   },
 
   ensureMonth: async (monthKey: string, bringCarryoverFrom?: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.ensureMonth(monthKey, bringCarryoverFrom);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/ensure`, {
       method: 'POST',
       body: JSON.stringify({ bringCarryoverFrom }),
@@ -252,8 +176,6 @@ export const api = {
       alsoUpdateCurrentSalary?: boolean;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateMonthPlan(monthKey, payload);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/plan`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -279,8 +201,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.addEntry(monthKey, payload);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/entries`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -307,8 +227,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateEntry(monthKey, entryId, payload);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/entries/${entryId}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -316,8 +234,6 @@ export const api = {
   },
 
   deleteEntry: async (monthKey: string, entryId: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteEntry(monthKey, entryId);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/entries/${entryId}`, {
       method: 'DELETE',
     });
@@ -334,8 +250,6 @@ export const api = {
       date?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.adjustGeneralBalance(monthKey, payload);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/adjust-balance`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -358,8 +272,6 @@ export const api = {
     maxAcceptableLossPercent?: number;
     monthKey?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.createInvestment(payload);
     return requestJson<AppDatabase>('/api/investments', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -385,8 +297,6 @@ export const api = {
       monthKey?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateInvestment(id, payload);
     return requestJson<AppDatabase>(`/api/investments/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -420,8 +330,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.recordInvestmentEvent(id, payload);
     return requestJson<AppDatabase>(`/api/investments/${id}/events`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -429,16 +337,12 @@ export const api = {
   },
 
   deleteInvestmentEvent: async (id: string, eventId: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteInvestmentEvent(id, eventId);
     return requestJson<AppDatabase>(`/api/investments/${id}/events/${eventId}`, {
       method: 'DELETE',
     });
   },
 
   deleteInvestment: async (id: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteInvestment(id);
     return requestJson<AppDatabase>(`/api/investments/${id}`, { method: 'DELETE' });
   },
 
@@ -458,8 +362,6 @@ export const api = {
     syncInitialCashflow?: boolean;
     paymentMethod?: PaymentMethod;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.createDebt(payload);
     return requestJson<AppDatabase>('/api/debts', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -482,8 +384,6 @@ export const api = {
       active?: boolean;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateDebt(id, payload);
     return requestJson<AppDatabase>(`/api/debts/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -503,8 +403,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.recordDebtEvent(id, payload);
     return requestJson<AppDatabase>(`/api/debts/${id}/events`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -512,16 +410,12 @@ export const api = {
   },
 
   deleteDebtEvent: async (id: string, eventId: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteDebtEvent(id, eventId);
     return requestJson<AppDatabase>(`/api/debts/${id}/events/${eventId}`, {
       method: 'DELETE',
     });
   },
 
   deleteDebt: async (id: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteDebt(id);
     return requestJson<AppDatabase>(`/api/debts/${id}`, { method: 'DELETE' });
   },
 
@@ -535,8 +429,6 @@ export const api = {
     dayOfMonth?: number;
     note?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.createFixedBill(payload);
     return requestJson<AppDatabase>('/api/fixed-bills', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -557,8 +449,6 @@ export const api = {
       active?: boolean;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateFixedBill(id, payload);
     return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -566,8 +456,6 @@ export const api = {
   },
 
   deleteFixedBill: async (id: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteFixedBill(id);
     return requestJson<AppDatabase>(`/api/fixed-bills/${id}`, { method: 'DELETE' });
   },
 
@@ -581,8 +469,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.payFixedBill(monthKey, billId, opts);
     return requestJson<AppDatabase>(
       `/api/months/${monthKey}/fixed-bills/${billId}/pay`,
       {
@@ -593,8 +479,6 @@ export const api = {
   },
 
   payAllPendingFixedBills: async (monthKey: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.payAllPendingFixedBills(monthKey);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/fixed-bills/pay-all`, {
       method: 'POST',
     });
@@ -611,8 +495,6 @@ export const api = {
     paymentMethod?: PaymentMethod;
     monthKey?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.createSavingsGoal(payload);
     return requestJson<AppDatabase>('/api/goals', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -630,8 +512,6 @@ export const api = {
       active?: boolean;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateSavingsGoal(id, payload);
     return requestJson<AppDatabase>(`/api/goals/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -650,8 +530,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.recordSavingsGoalEvent(id, payload);
     return requestJson<AppDatabase>(`/api/goals/${id}/events`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -659,16 +537,12 @@ export const api = {
   },
 
   deleteSavingsGoalEvent: async (id: string, eventId: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteSavingsGoalEvent(id, eventId);
     return requestJson<AppDatabase>(`/api/goals/${id}/events/${eventId}`, {
       method: 'DELETE',
     });
   },
 
   deleteSavingsGoal: async (id: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteSavingsGoal(id);
     return requestJson<AppDatabase>(`/api/goals/${id}`, { method: 'DELETE' });
   },
 
@@ -679,8 +553,6 @@ export const api = {
     useSeparateChannels?: boolean;
     note?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.updateExchangeRate(payload);
     return requestJson<AppDatabase>('/api/exchange/rate', {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -701,8 +573,6 @@ export const api = {
     applyToLedgers: boolean;
     note?: string;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.executeCurrencyExchange(payload);
     return requestJson<AppDatabase>('/api/exchange/execute', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -710,20 +580,14 @@ export const api = {
   },
 
   loadDemo: async () => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.loadDemo();
     return requestJson<AppDatabase>('/api/demo', { method: 'POST' });
   },
 
   resetDatabase: async () => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.resetDatabase();
     return requestJson<AppDatabase>('/api/reset', { method: 'POST' });
   },
 
   importBackup: async (backup: AppDatabase) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.importBackup(backup);
     return requestJson<AppDatabase>('/api/import', {
       method: 'POST',
       body: JSON.stringify(backup),
@@ -746,8 +610,6 @@ export const api = {
       note?: string;
     }
   ) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.addSplitEntry(monthKey, payload);
     return requestJson<AppDatabase>(`/api/months/${monthKey}/entries/split`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -762,8 +624,6 @@ export const api = {
     hogarCategoryId?: string;
     pillar?: KakeiboPillar;
   }) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.createQuickPreset(payload);
     return requestJson<AppDatabase>('/api/quick-presets', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -771,8 +631,6 @@ export const api = {
   },
 
   deleteQuickPreset: async (id: string) => {
-    const info = await getDesktopInfo();
-    if (info.isDesktop) return desktopEngine.deleteQuickPreset(id);
     return requestJson<AppDatabase>(`/api/quick-presets/${id}`, {
       method: 'DELETE',
     });
