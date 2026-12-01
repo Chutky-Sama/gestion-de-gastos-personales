@@ -109,7 +109,11 @@ jobs:
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
-            detail="$(tail -n 30 "$RUNNER_TEMP/gradle-build.log" | tr '\r\n' ' ' | cut -c1-5000)"
+            detail="$(awk '/^\* What went wrong:/{show=1} /^\* Try:/{show=0} show{print}' "$RUNNER_TEMP/gradle-build.log" | head -n 45)"
+            if [ -z "$detail" ]; then
+              detail="$(grep -iE 'FAILURE:|error|failed|could not|exception|SDK|resource' "$RUNNER_TEMP/gradle-build.log" | tail -n 30)"
+            fi
+            detail="$(printf '%s' "$detail" | tr '\r\n' ' ' | cut -c1-5000)"
             echo "::error title=Android Gradle failure::$detail"
             exit "$status"
           fi
