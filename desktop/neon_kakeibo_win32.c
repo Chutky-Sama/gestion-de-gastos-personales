@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "embedded_assets.h"
+#include "webview2_host.h"
 
 static wchar_t g_exeFullPath[MAX_PATH * 2];
 static wchar_t g_dataDir[MAX_PATH * 2];
@@ -34,6 +35,15 @@ static volatile LONGLONG g_lastZeroSseTick = 0;
 static volatile LONG g_windowClosedSignal = 0;
 static volatile LONGLONG g_windowClosedTick = 0;
 static volatile LONG g_running = 1;
+
+const wchar_t* neon_get_data_dir(void) {
+    return g_dataDir;
+}
+
+void neon_notify_native_window_closed(void) {
+    InterlockedExchange64(&g_windowClosedTick, (LONGLONG)GetTickCount64());
+    InterlockedExchange(&g_windowClosedSignal, 1);
+}
 
 typedef struct {
     int enabled;
@@ -1722,6 +1732,10 @@ static void spawn_maximize_watcher(DWORD pid, unsigned short port) {
 }
 
 static HANDLE launch_desktop_window(unsigned short port) {
+    HANDLE nativeWindow = (HANDLE)neon_launch_webview2_window(port);
+    if (nativeWindow) return nativeWindow;
+
+    // If WebView2 is unavailable or fails to initialize, retain the browser app-mode fallback.
     wchar_t url[128];
     _snwprintf(url, 127, L"http://127.0.0.1:%u/", (unsigned int)port);
     url[127] = L'\0';
@@ -1924,7 +1938,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         unsigned short existing_port = read_active_port();
         if (existing_port > 0) {
             HANDLE hSecond = launch_desktop_window(existing_port);
-            if (hSecond) CloseHandle(hSecond);
+            if (hSecond) {
+                // A WebView2 window runs in this process, so keep it alive until that window closes.
+                WaitForSingleObject(hSecond, INFINITE);
+                CloseHandle(hSecond);
+            }
             CloseHandle(hMutex);
             DeleteCriticalSection(&g_dbLock);
             return 0;

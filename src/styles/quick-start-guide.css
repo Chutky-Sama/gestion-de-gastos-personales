@@ -1,0 +1,353 @@
+/* Beginner-friendly first-run guide */
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-guide-btn {
+  border-color: var(--border-cyan);
+  background: var(--neon-cyan-dim);
+  color: var(--neon-cyan);
+}
+
+.sidebar-guide-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.quick-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(4, 6, 12, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.quick-guide-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 760px);
+  max-height: min(92vh, 820px);
+  min-height: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.38);
+}
+
+.quick-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 22px 13px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.quick-guide-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quick-guide-brand-icon,
+.quick-guide-step-icon,
+.quick-guide-card-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--neon-cyan);
+  background: var(--neon-cyan-dim);
+  border: 1px solid var(--border-cyan);
+}
+
+.quick-guide-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+
+.quick-guide-brand > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-guide-brand strong {
+  font-size: 0.74rem;
+  letter-spacing: 0.09em;
+}
+
+.quick-guide-brand > div > span {
+  color: var(--text-secondary);
+  font-size: 0.71rem;
+}
+
+.quick-guide-close {
+  flex: 0 0 auto;
+}
+
+.quick-guide-progress {
+  height: 4px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+
+.quick-guide-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--neon-cyan);
+  transition: width 180ms ease;
+}
+
+.quick-guide-content {
+  min-height: 0;
+  padding: 23px 24px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.quick-guide-step-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.quick-guide-step-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+
+.quick-guide-heading-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.quick-guide-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--neon-cyan);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+
+.quick-guide-heading-copy h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.quick-guide-heading-copy > p {
+  max-width: 650px;
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.quick-guide-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.quick-guide-card-grid.cards-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.quick-guide-card-grid.cards-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.quick-guide-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+}
+
+.quick-guide-card-icon {
+  width: 31px;
+  height: 31px;
+  border-radius: 10px;
+}
+
+.quick-guide-card > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.quick-guide-card h3 {
+  margin: 1px 0 5px;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.quick-guide-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.quick-guide-reminder {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 13px;
+  padding: 11px 13px;
+  color: var(--text-secondary);
+  background: var(--neon-cyan-dim);
+  border: 1px solid var(--border-cyan);
+  border-radius: 12px;
+}
+
+.quick-guide-reminder > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--neon-cyan);
+}
+
+.quick-guide-reminder p {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.quick-guide-reminder strong {
+  color: var(--text-primary);
+}
+
+.quick-guide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 22px 17px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.quick-guide-skip {
+  flex: 0 0 auto;
+  padding: 8px 4px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.quick-guide-skip:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.quick-guide-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.quick-guide-back,
+.quick-guide-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+@media (max-width: 620px) {
+  .quick-guide-backdrop {
+    align-items: flex-end;
+    padding: 8px;
+  }
+
+  .quick-guide-dialog {
+    width: 100%;
+    max-height: min(94vh, 820px);
+    border-radius: 17px;
+  }
+
+  .quick-guide-header {
+    padding: 13px 15px 11px;
+  }
+
+  .quick-guide-content {
+    padding: 18px 15px 14px;
+  }
+
+  .quick-guide-step-heading {
+    gap: 11px;
+    margin-bottom: 15px;
+  }
+
+  .quick-guide-step-icon {
+    width: 41px;
+    height: 41px;
+    border-radius: 13px;
+  }
+
+  .quick-guide-card-grid,
+  .quick-guide-card-grid.cards-3,
+  .quick-guide-card-grid.cards-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quick-guide-card {
+    padding: 11px;
+  }
+
+  .quick-guide-footer {
+    align-items: center;
+    padding: 11px 14px calc(11px + env(safe-area-inset-bottom));
+  }
+
+  .quick-guide-actions {
+    gap: 4px;
+  }
+
+  .quick-guide-actions .btn {
+    padding-right: 10px;
+    padding-left: 10px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .quick-guide-skip {
+    max-width: 64px;
+    font-size: 0.71rem;
+  }
+
+  .quick-guide-footer {
+    gap: 4px;
+  }
+}

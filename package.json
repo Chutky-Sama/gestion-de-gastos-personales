@@ -1,6 +1,6 @@
 {
   "name": "gestion-de-gastos-personales",
-  "version": "2.9.0",
+  "version": "2.9.2",
   "description": "Neon Kakeibo — Sistema de gestión de gastos personales mensuales estilo libreta asiática (Kakeibo / Gagyebu / Ji Zhang Ben)",
   "type": "module",
   "scripts": {

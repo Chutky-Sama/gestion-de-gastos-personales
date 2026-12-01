@@ -28,12 +28,27 @@ fi
 echo "==> 4/5 Compilando recursos nativos de Windows (.rc -> .res)..."
 $ZIG_CMD rc /fo desktop/neon_kakeibo.res desktop/neon_kakeibo.rc
 
-echo "==> 5/5 Compilando ejecutable nativo NeonKakeibo.exe (Windows x64 GUI)..."
-$ZIG_CMD cc -target x86_64-windows-gnu -Os -s \
+echo "==> 5/5 Compilando ventana Win32 + WebView2 dentro de NeonKakeibo.exe..."
+BUILD_TMP="$(mktemp -d)"
+trap 'rm -rf "$BUILD_TMP"' EXIT
+WEBVIEW2_INCLUDE="desktop/vendor/OpenWebView2Loader/Include"
+WEBVIEW2_SOURCE="desktop/vendor/OpenWebView2Loader/Source"
+
+$ZIG_CMD cc -target x86_64-windows-gnu -Os \
+  -c desktop/neon_kakeibo_win32.c -o "$BUILD_TMP/neon_kakeibo_win32.o"
+$ZIG_CMD c++ -target x86_64-windows-gnu -Os -D_M_X64=1 \
+  -I"$WEBVIEW2_INCLUDE" -I"$WEBVIEW2_SOURCE" \
+  -c desktop/webview2_host.cpp -o "$BUILD_TMP/webview2_host.o"
+$ZIG_CMD c++ -target x86_64-windows-gnu -Os -D_M_X64=1 \
+  -I"$WEBVIEW2_INCLUDE" -I"$WEBVIEW2_SOURCE" \
+  -c "$WEBVIEW2_SOURCE/WebView2Loader.cpp" -o "$BUILD_TMP/WebView2Loader.o"
+$ZIG_CMD c++ -target x86_64-windows-gnu -Os -s \
   -Wl,--subsystem,windows \
-  desktop/neon_kakeibo_win32.c \
+  "$BUILD_TMP/neon_kakeibo_win32.o" \
+  "$BUILD_TMP/webview2_host.o" \
+  "$BUILD_TMP/WebView2Loader.o" \
   desktop/neon_kakeibo.res \
-  -lws2_32 -lshell32 -lshlwapi -ladvapi32 -luser32 -lole32 \
+  -lws2_32 -lshell32 -lshlwapi -ladvapi32 -luser32 -lole32 -lversion \
   -o NeonKakeibo.exe
 
 ls -lh NeonKakeibo.exe
