@@ -54,6 +54,7 @@ import { LedgerTab } from './components/LedgerTab';
 import { ReportsTab } from './components/ReportsTab';
 import { SalaryQuickModal } from './components/SalaryQuickModal';
 import { SavingsGoalsTab } from './components/SavingsGoalsTab';
+import { WelcomeGuide } from './components/WelcomeGuide';
 import { formatMoney } from './utils/format';
 import {
   APP_THEMES,
@@ -116,6 +117,7 @@ export const App: React.FC = () => {
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('ledger');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isWelcomeGuideOpen, setIsWelcomeGuideOpen] = useState(false);
 
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
   const [adjustDefaultChannel, setAdjustDefaultChannel] = useState<PaymentMethod>('efectivo');
@@ -135,12 +137,29 @@ export const App: React.FC = () => {
     }
   }, [db?.profile?.themeId]);
 
+  useEffect(() => {
+    if (db && db.profile.welcomeGuideSeen === false) {
+      setIsWelcomeGuideOpen(true);
+    }
+  }, [db?.profile?.welcomeGuideSeen]);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
     }, 3400);
   }, []);
+
+  const handleDismissWelcomeGuide = useCallback(async () => {
+    setIsWelcomeGuideOpen(false);
+    if (!db || db.profile.welcomeGuideSeen) return;
+    try {
+      const updated = await api.updateProfile({ welcomeGuideSeen: true });
+      setDb(updated);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'No se pudo guardar la preferencia del tutorial');
+    }
+  }, [db, showToast]);
 
   const fetchInitial = useCallback(async () => {
     try {
@@ -507,6 +526,17 @@ export const App: React.FC = () => {
 
         {/* Sidebar Footer */}
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-settings-btn"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setIsWelcomeGuideOpen(true);
+            }}
+          >
+            <Sparkles size={15} />
+            <span>Tutorial de inicio</span>
+          </button>
           <button
             type="button"
             className="sidebar-settings-btn"
@@ -1271,6 +1301,8 @@ export const App: React.FC = () => {
           );
         }}
       />
+
+      <WelcomeGuide isOpen={isWelcomeGuideOpen} onDismiss={handleDismissWelcomeGuide} />
 
       <SalaryQuickModal
         isOpen={isSalaryModalOpen}

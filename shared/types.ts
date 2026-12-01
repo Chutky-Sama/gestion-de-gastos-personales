@@ -304,6 +304,8 @@ export interface MonthRecord {
   carryover: number;
   carryoverEfectivo: number;
   carryoverTransferencia: number;
+  /** Sincroniza este mes con el cierre del mes anterior cuando está activo. */
+  autoCarryover?: boolean;
   hasManutenciones: boolean;
   allocations: MonthAllocations;
   reflection: MonthReflection;
@@ -440,6 +442,7 @@ export interface UserProfile {
   customHogarCategories?: HogarCategoryDef[];
   themeId?: AppThemeId;
   budgetRule?: BudgetRuleConfig;
+  welcomeGuideSeen?: boolean;
 }
 
 export interface AppDatabase {

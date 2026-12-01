@@ -55,6 +55,7 @@ interface EnvelopesTabProps {
     salaryTransferencia: number;
     carryoverEfectivo: number;
     carryoverTransferencia: number;
+    autoCarryover: boolean;
     hasManutenciones: boolean;
     allocations: MonthAllocations;
     alsoUpdateCurrentSalary: boolean;
@@ -99,6 +100,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
   const [carTrStr, setCarTrStr] = useState(String(summary.carryoverTransferencia || 0));
 
   const [alsoUpdateSalary, setAlsoUpdateSalary] = useState(true);
+  const [autoCarryover, setAutoCarryover] = useState(month.autoCarryover !== false);
   const [hasManutenciones, setHasManutenciones] = useState(month.hasManutenciones);
 
   const [hogarDirect, setHogarDirect] = useState(String(month.allocations.hogar || 0));
@@ -141,6 +143,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
     setSalTrStr(String(summary.salaryTransferencia || 0));
     setCarEfStr(String(summary.carryoverEfectivo || 0));
     setCarTrStr(String(summary.carryoverTransferencia || 0));
+    setAutoCarryover(month.autoCarryover !== false);
     setHasManutenciones(month.hasManutenciones);
     setHogarDirect(String(month.allocations.hogar || 0));
     setDeudasDirect(String(month.allocations.deudas || 0));
@@ -345,6 +348,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
         salaryTransferencia: round2(parsedSalTr),
         carryoverEfectivo: round2(parsedCarEf),
         carryoverTransferencia: round2(parsedCarTr),
+        autoCarryover,
         hasManutenciones,
         alsoUpdateCurrentSalary: alsoUpdateSalary,
         allocations: {
@@ -482,12 +486,47 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               </label>
             </div>
 
+            <div
+              style={{
+                gridColumn: '1 / -1',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'rgba(56, 189, 248, 0.06)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={autoCarryover}
+                  onChange={(e) => {
+                    setAutoCarryover(e.target.checked);
+                    setDirty(true);
+                  }}
+                />
+                Arrastrar automáticamente el saldo del mes anterior
+              </label>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                Se actualiza al registrar movimientos, por separado para efectivo y transferencia.
+                Desactívalo si quieres fijar el saldo inicial manualmente.
+              </div>
+            </div>
+
             <div>
               <label className="field-label">Inicial Efectivo ({currencySymbol})</label>
               <input
                 type="number"
                 step="0.01"
                 className="neon-input mono-input"
+                disabled={autoCarryover}
                 value={carEfStr}
                 onChange={(e) => {
                   setCarEfStr(e.target.value);
@@ -503,13 +542,14 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
                   type="number"
                   step="0.01"
                   className="neon-input mono-input"
+                  disabled={autoCarryover}
                   value={carTrStr}
                   onChange={(e) => {
                     setCarTrStr(e.target.value);
                     setDirty(true);
                   }}
                 />
-                {previousMonthKey && (
+                {!autoCarryover && previousMonthKey && (
                   <button
                     type="button"
                     className="btn btn-sm btn-ghost"
