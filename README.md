@@ -1,25 +1,30 @@
-# Neon Kakeibo · Programa de Escritorio para Windows (`NeonKakeibo.exe`)
+# Neon Kakeibo · Aplicación web
 
 Sistema personal de gestión mensual de gastos e inversiones con estética **Cyber-Neon**, inspirado en las libretas tradicionales de finanzas del hogar de **Japón (*Kakeibo* 家計簿)**, **Corea (*Gagyebu* 가계부)** y **China (*Ji Zhang Ben* 记账本)**, adaptado a la realidad de pagos en paralelo (**Efectivo** y **Transferencia**) y múltiples monedas (**CUP**, **USD**, **MLC**, **EUR**, etc.).
 
+Por ahora Neon Kakeibo se usa como una página web en el navegador. Se pausó la ventana nativa de Windows/WebView2 hasta estabilizar las funciones principales. El ejecutable nativo anterior ya no es la forma recomendada de abrir la aplicación.
+
 ---
 
-## Descarga Directa para Windows (Sin instalar nada)
+## Iniciar la aplicación web local
 
-No necesitas instalar Node.js, Python, ni abrir una consola:
+Requisitos: **Node.js 20 o superior**.
 
-1. Descarga **`NeonKakeibo.exe`** desde **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)**. La interfaz, el servidor local y la ventana nativa están integrados en el ejecutable.
-2. Haz **doble clic en `NeonKakeibo.exe`**.
-   > **Nota de Windows:** La ventana nativa usa el runtime Microsoft Edge WebView2 (incluido en la mayoría de instalaciones actuales de Windows 10/11). Si no está disponible, el programa abre automáticamente la interfaz en el navegador predeterminado en modo aplicación. Como es un programa personal sin certificado comercial de Microsoft Store, Windows también podría mostrar el aviso *"Windows protegió su PC"*; elige **"Más información"** y luego **"Ejecutar de todas formas"**.
-3. ¡Listo! Se abrirá en una ventana Win32 propia, sin pestañas ni barra de direcciones. Si ya usabas una versión previa, tus datos se migran automáticamente sin perder nada.
+```bash
+npm ci
+npm run dev
+```
 
-### ¿Dónde se guardan tus registros desde el Día 1?
-* **Automáticamente en tu PC:** Todos tus meses, monedas, salarios, inversiones y movimientos se guardan al instante en:
-  `C:\Users\<TuUsuario>\AppData\Local\NeonKakeibo\kakeibo-store.json` (con respaldo automático `.bak.json`).
-* **Modo Portable (USB):** Si creas una carpeta llamada `datos_portables` justo al lado de `NeonKakeibo.exe`, el programa guardará todos tus datos dentro de esa carpeta para que puedas llevarlo en una memoria USB.
-* Dentro de **Historial y Respaldo** tienes:
-  * **Salva Automática Programada en Segundo Plano (`--silent-backup`):** Elige frecuencia (*semanal, mensual o diaria*), hora, carpeta/partición/USB de destino y rotación de copias. Se ejecuta sola mediante el **Programador de Tareas de Windows** sin abrir ninguna ventana ni consumir RAM, y si la PC estaba apagada ese día, crea la salva pendiente apenas enciendas Windows.
-  * Botón **"Abrir carpeta de datos"** y exportación manual directa a **Excel (`.CSV`)** o respaldo **`.JSON`**.
+Luego abre **http://localhost:3000** en Firefox, Chrome, Edge u otro navegador. Para ejecutar la versión de producción local:
+
+```bash
+npm run build
+npm start
+```
+
+Los datos se guardan en `data/kakeibo-store.json` en el equipo que ejecuta el servidor, con una copia de recuperación `data/kakeibo-store.bak.json`. Las copias creadas desde **Historial y Respaldo** quedan en `data/respaldos_automaticos` por defecto. Mantén el servidor en tu equipo de confianza; no lo expongas directamente a Internet.
+
+Si vienes del ejecutable anterior y necesitas conservar sus registros, guarda primero una copia. Con la aplicación cerrada, puedes copiar `%LOCALAPPDATA%\NeonKakeibo\kakeibo-store.json` a `data/kakeibo-store.json` en este proyecto.
 
 ---
 
@@ -49,9 +54,8 @@ No necesitas instalar Node.js, Python, ni abrir una consola:
 * **Guía para empezar (`v2.9.2`):**
   * Tutorial breve y amigable al abrir por primera vez: explica cómo configurar la moneda y el salario, anotar movimientos, leer el saldo disponible y utilizar el presupuesto 50/30/20 sin necesidad de conocimientos previos.
   * Aclara que las deudas, alcancías, inversiones e informes avanzados son opcionales. Puede recorrerse paso a paso, posponerse y volver a abrirse desde el menú lateral.
-* **Continuidad entre meses y ventana nativa (`v2.9.1`):**
+* **Continuidad entre meses (`v2.9.1`):**
   * **Arrastre automático del disponible:** Al cambiar de mes, el saldo de cierre del mes anterior se lleva automáticamente a Efectivo y Transferencia. Si corriges gastos o ingresos históricos, la cadena de meses automáticos se recalcula; en `Sobres del Mes` puedes desactivar el arrastre para fijar un saldo manual.
-  * **Ventana nativa Win32 con WebView2:** El ejecutable ya no depende de abrir el navegador en modo aplicación cuando Microsoft Edge WebView2 Runtime está instalado. La interfaz continúa integrada localmente y existe una apertura de respaldo en el navegador si WebView2 no está disponible.
 * **Pago Mixto y Fichas Rápidas Cotidianas (`v2.8.0` · `Libro Diario`):**
   * **Pago Mixto (`Efectivo + Transferencia` a la vez):** Registra en una sola operación compras o cobros pagados una parte en Efectivo y el resto por Transferencia, reflejando ambos canales con precisión matemática.
   * **Fichas Rápidas de Gastos Frecuentes (`1 clic`):** Guarda accesos directos (*Pasaje, Pan, Merienda, Recarga*) para autorrellenar concepto, apartado, categoría y vía en un toque.
@@ -78,7 +82,7 @@ No necesitas instalar Node.js, Python, ni abrir una consola:
   * **Patrimonio Total Consolidado en `CUP` (y ref. `USD`):** Suma en tiempo real todas tus libretas activas valoradas en tu moneda nativa `CUP`.
   * **Calculadora Bidireccional + Cambio Real entre Libretas:** Convierte cualquier par de monedas y, si hiciste un cambio real, descuenta de una libreta y acredita en la otra en un solo clic.
   * **Comparador Rápido Callejero:** Compara al instante si te conviene pagar un precio pedido en `CUP` o el precio equivalente pedido en divisa (`USD` / `MLC` / `EUR`).
-* **Sello Personal Integrado:** Ícono personalizado multi-resolución incrustado en `NeonKakeibo.exe`, ventana de aplicación y cabecera.
+* **Sello Personal Integrado:** Ícono personalizado multi-resolución en el favicon y la cabecera de la página web.
 * **Protección Anti-Borrado: Demo y Reinicio de Un Solo Uso**:
   * Los datos de prueba **Demo** son estrictamente de **un solo uso**.
   * La opción para **reiniciar / limpiar** el programa existe **únicamente una sola vez para salir de la Demo**. En cuanto pasas al uso real (o ingresas tus propios datos), el botón de reinicio queda **desactivado y oculto permanentemente** para que jamás puedas borrar tus registros reales por accidente.
@@ -87,10 +91,12 @@ No necesitas instalar Node.js, Python, ni abrir una consola:
 
 ---
 
-## Desarrollo / Compilación desde código fuente (Opcional)
+## Desarrollo / Compilación web
 
 ```bash
-npm install
-npm run dev        # Modo desarrollo local
-npm run build:exe  # Recompilar NeonKakeibo.exe
+npm ci
+npm run typecheck
+npm run dev    # Página web local en http://localhost:3000
+npm run build  # Compila los recursos web para producción
+npm start      # Sirve la versión compilada en http://localhost:3000
 ```
