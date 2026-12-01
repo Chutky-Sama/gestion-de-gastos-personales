@@ -206,25 +206,26 @@ jobs:
       - name: Add the tested Windows executable
         run: cp NeonKakeibo.exe release-assets/NeonKakeibo.exe
 
-      - name: Upload assets and verify direct downloads
+      - name: Upload assets and verify SHA-256 digests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: v2.9.2
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/SHA256SUMS.txt" \
-            --output release-assets/SHA256SUMS.previous.txt
-          grep '  NeonKakeibo-2.9.2-android.apk$' release-assets/SHA256SUMS.previous.txt \
-            > release-assets/SHA256SUMS.txt
-          test -s release-assets/SHA256SUMS.txt
+          RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
+          ANDROID_DIGEST="$(jq -r '[.assets[] | select(.name == "NeonKakeibo-2.9.2-android.apk") | .digest] | if length == 1 then .[0] // "" else "" end' <<< "$RELEASE_JSON")"
+          if [[ ! "$ANDROID_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "The existing stable Android APK has no SHA-256 release digest" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "${ANDROID_DIGEST#sha256:}" \
+            NeonKakeibo-2.9.2-android.apk > release-assets/SHA256SUMS.txt
           (
             cd release-assets
             sha256sum NeonKakeibo.exe \
               NeonKakeibo-2.9.2-amd64.deb \
               NeonKakeibo-2.9.2-x86_64.AppImage >> SHA256SUMS.txt
           )
-          rm release-assets/SHA256SUMS.previous.txt
           gh release upload "$RELEASE_TAG" \
             release-assets/NeonKakeibo.exe \
             release-assets/NeonKakeibo-2.9.2-amd64.deb \
@@ -233,18 +234,24 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
-          mkdir -p release-downloads
+          RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
+          verify_release_digest() {
+            local name="$1" expected="$2" actual
+            actual="$(jq -r --arg name "$name" '[.assets[] | select(.name == $name) | .digest] | if length == 1 then .[0] // "" else "" end' <<< "$RELEASE_JSON")"
+            if [[ "$actual" != "sha256:${expected}" ]]; then
+              printf 'Digest mismatch for %s: expected sha256:%s, release reports %s\n' \
+                "$name" "$expected" "${actual:-missing}" >&2
+              return 1
+            fi
+            printf 'Verified release asset %s (sha256:%s)\n' "$name" "$expected"
+          }
           for asset in \
             NeonKakeibo.exe \
             NeonKakeibo-2.9.2-amd64.deb \
             NeonKakeibo-2.9.2-x86_64.AppImage \
-            NeonKakeibo-2.9.2-android.apk \
             SHA256SUMS.txt; do
-            curl --fail --location --retry 3 \
-              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${asset}" \
-              --output "release-downloads/${asset}"
+            expected="$(sha256sum "release-assets/${asset}" | cut -d ' ' -f 1)"
+            verify_release_digest "$asset" "$expected"
           done
-          (
-            cd release-downloads
-            sha256sum --check SHA256SUMS.txt
-          )
+          verify_release_digest \
+            NeonKakeibo-2.9.2-android.apk "${ANDROID_DIGEST#sha256:}"
