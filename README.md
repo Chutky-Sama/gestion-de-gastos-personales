@@ -1,4 +1,4 @@
-# Neon Kakeibo · Programa de Escritorio para Windows (`NeonKakeibo.exe`)
+# Neon Kakeibo v2.9.2 · Programa de Escritorio para Windows (`NeonKakeibo.exe`)
 
 Sistema personal de gestión mensual de gastos e inversiones con estética **Cyber-Neon**, inspirado en las libretas tradicionales de finanzas del hogar de **Japón (*Kakeibo* 家計簿)**, **Corea (*Gagyebu* 가계부)** y **China (*Ji Zhang Ben* 记账本)**, adaptado a la realidad de pagos en paralelo (**Efectivo** y **Transferencia**) y múltiples monedas (**CUP**, **USD**, **MLC**, **EUR**, etc.).
 
@@ -8,7 +8,7 @@ Sistema personal de gestión mensual de gastos e inversiones con estética **Cyb
 
 No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
 
-1. Descarga el archivo **`NeonKakeibo.exe`** desde la sección **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)** (o directamente de la raíz del repositorio, ~1.1 MB, todo integrado en un solo ejecutable sin dependencias externas).
+1. Descarga el archivo **`NeonKakeibo.exe`** desde la sección **[Releases](https://github.com/Chutky-Sama/gestion-de-gastos-personales/releases)** (o directamente de la raíz del repositorio, ~1.4 MB, todo integrado en un solo ejecutable sin dependencias externas).
 2. Haz **doble clic en `NeonKakeibo.exe`**.
    > **Nota de Windows:** Como es un programa personal creado a medida (sin certificado comercial de Microsoft Store), la primera vez que lo abras puede aparecer el aviso azul *"Windows protegió su PC"*. Solo haz clic en **"Más información"** y luego en **"Ejecutar de todas formas"**.
 3. ¡Listo! Se abrirá en su propia ventana oscura de escritorio. Si ya usabas una versión previa, tus datos anteriores se migran automáticamente sin perder nada.
@@ -42,6 +42,9 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
   * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
   * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
+* **Arrastre Automático de Saldos y Tutorial de Inicio (`v2.9.2`):**
+  * Al cambiar tus movimientos, el saldo de cierre se actualiza automáticamente como saldo inicial del mes siguiente, separado entre **Efectivo** y **Transferencia**. Puedes desactivar el arrastre por mes para fijar un saldo manual.
+  * Un tutorial en español explica la libreta, el registro diario, el presupuesto y los informes. Se puede omitir y volver a abrir desde el menú lateral.
 * **Motor de 10 Temas Visuales y Brújula `50 / 30 / 20` (`v2.9.0`):**
   * **10 Temas Visuales (`Neon` predeterminado):** Cambia al instante entre *Neon Kakeibo*, *Clásico Claro (Papel)*, *Clásico Oscuro (Carbón)*, *Oscuro/Claro Mixto (Ejecutivo)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Dracula*, *Nord*, *Tokyo Night* y *Gruvbox Dark*.
   * **Brújula Regla `50 / 30 / 20`:** Guía flexible de *Necesidades · Deseos · Ahorro + Inversiones* adaptada a ingresos variables cada mes, con botón para sumar o excluir el saldo acumulado anterior y selector desplegable de porcentajes (`50/30/20`, `60/20/20`, `70/20/10` o personalizados) y tratamiento de deudas.

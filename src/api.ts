@@ -216,6 +216,7 @@ export const api = {
     customHogarCategories?: HogarCategoryDef[];
     themeId?: AppThemeId;
     budgetRule?: Partial<BudgetRuleConfig>;
+    welcomeGuideSeen?: boolean;
     syncMonthKey?: string;
   }) => {
     const info = await getDesktopInfo();
@@ -244,6 +245,7 @@ export const api = {
       carryover?: number;
       carryoverEfectivo?: number;
       carryoverTransferencia?: number;
+      autoCarryover?: boolean;
       hasManutenciones?: boolean;
       allocations?: MonthAllocations;
       reflection?: Partial<MonthReflection>;
