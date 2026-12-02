@@ -32,6 +32,13 @@
   --neon-orange: #fb923c;
   --neon-orange-dim: rgba(251, 146, 60, 0.14);
 
+  --report-chart-saturation-1: 80%;
+  --report-chart-lightness-1: 64%;
+  --report-chart-saturation-2: 68%;
+  --report-chart-lightness-2: 76%;
+  --report-chart-saturation-3: 86%;
+  --report-chart-lightness-3: 52%;
+
   --border-subtle: rgba(148, 163, 184, 0.14);
   --border-cyan: rgba(56, 189, 248, 0.28);
 
@@ -41,6 +48,30 @@
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
+}
+
+:root[data-theme-mode="light"],
+:root[data-theme-mode="mixed"] {
+  --report-chart-saturation-1: 76%;
+  --report-chart-lightness-1: 40%;
+  --report-chart-saturation-2: 66%;
+  --report-chart-lightness-2: 52%;
+  --report-chart-saturation-3: 82%;
+  --report-chart-lightness-3: 32%;
+}
+
+:root[data-theme="classic-dark"],
+:root[data-theme="catppuccin-mocha"],
+:root[data-theme="dracula"],
+:root[data-theme="nord"],
+:root[data-theme="tokyo-night"],
+:root[data-theme="gruvbox-dark"] {
+  --report-chart-saturation-1: 52%;
+  --report-chart-lightness-1: 64%;
+  --report-chart-saturation-2: 44%;
+  --report-chart-lightness-2: 76%;
+  --report-chart-saturation-3: 60%;
+  --report-chart-lightness-3: 52%;
 }
 
 *,

@@ -64,14 +64,46 @@ interface SliceItem {
   iconKey?: string;
 }
 
-const SLICE_COLORS = [
-  'var(--neon-cyan)',
-  'var(--neon-emerald)',
-  'var(--neon-amber)',
-  'var(--neon-magenta)',
-  'var(--neon-violet)',
-  'var(--neon-orange)',
-];
+const REPORT_SERIES_COLORS = {
+  total: 'var(--neon-cyan)',
+  income: 'var(--neon-emerald)',
+  expense: 'var(--neon-magenta)',
+  cash: 'var(--neon-emerald)',
+  transfer: 'var(--neon-violet)',
+  planned: 'var(--neon-cyan)',
+  actual: 'var(--neon-amber)',
+  overBudget: 'var(--neon-magenta)',
+} as const;
+
+// Diez matices base espaciados; se combinan con tres niveles de luminosidad
+// para distinguir las categorías incluso cuando hay muchos segmentos activos.
+const REPORT_CATEGORY_HUES = [195, 340, 105, 250, 20, 155, 290, 65, 220, 5];
+
+function getReportCategoryColor(index: number): string {
+  const band = Math.floor(index / REPORT_CATEGORY_HUES.length);
+  const baseHue = REPORT_CATEGORY_HUES[index % REPORT_CATEGORY_HUES.length];
+  const hue = (baseHue + band * 7) % 360;
+  const variant = (band % 3) + 1;
+  return `hsl(${hue} var(--report-chart-saturation-${variant}, 78%) var(--report-chart-lightness-${variant}, 65%))`;
+}
+
+const DIVISION_CHART_COLORS: Record<string, string> = {
+  hogar: 'var(--neon-amber)',
+  deudas: REPORT_SERIES_COLORS.expense,
+  manutenciones: 'var(--neon-orange)',
+  inversiones: REPORT_SERIES_COLORS.transfer,
+  bolsillo: REPORT_SERIES_COLORS.income,
+  general: REPORT_SERIES_COLORS.total,
+};
+
+const PILLAR_CHART_COLORS: Record<string, string> = {
+  supervivencia: REPORT_SERIES_COLORS.total,
+  opcional: REPORT_SERIES_COLORS.income,
+  cultura: REPORT_SERIES_COLORS.transfer,
+  patrimonio: 'var(--neon-orange)',
+  imprevisto: 'var(--neon-amber)',
+  ajuste: REPORT_SERIES_COLORS.expense,
+};
 
 export const ReportsTab: React.FC<ReportsTabProps> = ({
   workspace,
@@ -106,8 +138,29 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
   // 1. Compute Donut Slices
   const donutSlices: SliceItem[] = useMemo(() => {
     const map = new Map<string, SliceItem>();
+    const categoryColorIndexes = new Map(
+      getAllHogarCategories(customHogarCategories).map((category, index) => [
+        category.id,
+        index,
+      ] as const)
+    );
+    const chartEntries = targetEntries.filter(
+      (entry) => entry.type === 'expense' || entry.type === 'adjustment_down'
+    );
+    const unknownDivisionColorIndexes = new Map(
+      Array.from(new Set(chartEntries.map((entry) => entry.division || 'general')))
+        .filter((id) => !(id in DIVISION_CHART_COLORS))
+        .sort()
+        .map((id, index) => [id, index] as const)
+    );
+    const unknownPillarColorIndexes = new Map(
+      Array.from(new Set(chartEntries.map((entry) => entry.pillar || 'supervivencia')))
+        .filter((id) => !(id in PILLAR_CHART_COLORS))
+        .sort()
+        .map((id, index) => [id, index] as const)
+    );
 
-    for (const e of targetEntries) {
+    for (const e of chartEntries) {
       if (e.type !== 'expense' && e.type !== 'adjustment_down') continue;
       if (donutMode === 'hogar_cats') {
         if (e.division !== 'hogar') continue;
@@ -118,42 +171,34 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
           id,
           label: cat ? cat.name : 'Hogar (General)',
           value: round2((prev?.value || 0) + e.amount),
-          color: cat ? cat.color : 'var(--neon-amber)',
+          color: getReportCategoryColor(categoryColorIndexes.get(id) ?? categoryColorIndexes.size),
           iconKey: cat?.iconKey || 'Home',
         });
       } else if (donutMode === 'divisions') {
         const id = e.division || 'general';
-        const divColors: Record<string, string> = {
-          hogar: 'var(--neon-amber)',
-          deudas: 'var(--neon-magenta)',
-          manutenciones: 'var(--neon-orange)',
-          inversiones: 'var(--neon-violet)',
-          bolsillo: 'var(--neon-emerald)',
-          general: 'var(--neon-cyan)',
-        };
         const prev = map.get(id);
         map.set(id, {
           id,
           label: getDivisionLabel(id, month.allocations.customEnvelopes),
           value: round2((prev?.value || 0) + e.amount),
-          color: divColors[id] || SLICE_COLORS[map.size % SLICE_COLORS.length],
+          color:
+            DIVISION_CHART_COLORS[id] ||
+            getReportCategoryColor(
+              REPORT_CATEGORY_HUES.length + (unknownDivisionColorIndexes.get(id) ?? 0)
+            ),
         });
       } else {
         const pk = e.pillar || 'supervivencia';
-        const pillarColors: Record<string, string> = {
-          supervivencia: 'var(--neon-cyan)',
-          opcional: 'var(--neon-emerald)',
-          cultura: 'var(--neon-violet)',
-          patrimonio: 'var(--neon-orange)',
-          imprevisto: 'var(--neon-amber)',
-          ajuste: 'var(--neon-magenta)',
-        };
         const prev = map.get(pk);
         map.set(pk, {
           id: pk,
           label: KAKEIBO_PILLARS[pk]?.label || pk,
           value: round2((prev?.value || 0) + e.amount),
-          color: pillarColors[pk] || 'var(--neon-cyan)',
+          color:
+            PILLAR_CHART_COLORS[pk] ||
+            getReportCategoryColor(
+              REPORT_CATEGORY_HUES.length * 2 + (unknownPillarColorIndexes.get(pk) ?? 0)
+            ),
         });
       }
     }
@@ -325,15 +370,22 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
 
   const budgetVsActualBars = useMemo(() => {
     const envs = [
-      { label: 'Hogar', plan: summary.envelopes.hogar.planned, spent: summary.envelopes.hogar.spent, color: 'var(--neon-amber)' },
-      { label: 'Deudas', plan: summary.envelopes.deudas.planned, spent: summary.envelopes.deudas.spent, color: 'var(--neon-magenta)' },
+      {
+        label: 'Hogar',
+        plan: summary.envelopes.hogar.planned,
+        spent: summary.envelopes.hogar.spent,
+      },
+      {
+        label: 'Deudas',
+        plan: summary.envelopes.deudas.planned,
+        spent: summary.envelopes.deudas.spent,
+      },
       ...(month.hasManutenciones
         ? [
             {
               label: 'Manut.',
               plan: summary.envelopes.manutenciones.planned,
               spent: summary.envelopes.manutenciones.spent,
-              color: 'var(--neon-orange)',
             },
           ]
         : []),
@@ -341,13 +393,11 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
         label: 'Inversión',
         plan: summary.envelopes.inversiones.planned,
         spent: summary.envelopes.inversiones.spent,
-        color: 'var(--neon-violet)',
       },
       {
         label: 'Bolsillo',
         plan: summary.envelopes.bolsillo.planned,
         spent: summary.envelopes.bolsillo.spent,
-        color: 'var(--neon-emerald)',
       },
     ];
     return envs;
@@ -1026,9 +1076,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             </span>
 
             <div style={{ display: 'flex', gap: '10px', fontSize: '0.74rem' }}>
-              <span style={{ color: 'var(--neon-cyan)', fontWeight: 700 }}>● Total</span>
-              <span style={{ color: 'var(--neon-emerald)', fontWeight: 700 }}>● Efectivo</span>
-              <span style={{ color: 'var(--neon-violet)', fontWeight: 700 }}>● Transf.</span>
+              <span style={{ color: REPORT_SERIES_COLORS.total, fontWeight: 700 }}>● Total</span>
+              <span style={{ color: REPORT_SERIES_COLORS.cash, fontWeight: 700 }}>● Efectivo</span>
+              <span style={{ color: REPORT_SERIES_COLORS.transfer, fontWeight: 700 }}>● Transf.</span>
             </div>
           </div>
 
@@ -1039,8 +1089,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
             >
               <defs>
                 <linearGradient id="neonTotalGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--neon-cyan)" stopOpacity="0.26" />
-                  <stop offset="100%" stopColor="var(--neon-cyan)" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor={REPORT_SERIES_COLORS.total} stopOpacity="0.26" />
+                  <stop offset="100%" stopColor={REPORT_SERIES_COLORS.total} stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -1065,7 +1115,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <path
                 d={lineChartGeom.trPath}
                 fill="none"
-                stroke="var(--neon-violet)"
+                stroke={REPORT_SERIES_COLORS.transfer}
                 strokeWidth="2"
                 strokeDasharray="4 2"
               />
@@ -1074,7 +1124,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <path
                 d={lineChartGeom.efPath}
                 fill="none"
-                stroke="var(--neon-emerald)"
+                stroke={REPORT_SERIES_COLORS.cash}
                 strokeWidth="2"
               />
 
@@ -1082,7 +1132,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <path
                 d={lineChartGeom.totalPath}
                 fill="none"
-                stroke="var(--neon-cyan)"
+                stroke={REPORT_SERIES_COLORS.total}
                 strokeWidth="2.8"
               />
 
@@ -1102,7 +1152,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                           y2={lineChartGeom.H - 24}
                           stroke="var(--border-cyan)"
                         />
-                        <circle cx={cx} cy={cy} r="5" fill="var(--neon-cyan)" />
+                        <circle cx={cx} cy={cy} r="5" fill={REPORT_SERIES_COLORS.total} />
                       </>
                     )}
                     {(pt.day === 1 ||
@@ -1242,7 +1292,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${w.income > 0 ? incH : 3}px`,
-                                background: 'var(--neon-emerald)',
+                                background: REPORT_SERIES_COLORS.income,
                               }}
                               title={`${w.label} Entradas: ${formatMoney(w.income, symbol)}`}
                             />
@@ -1250,7 +1300,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${w.expense > 0 ? expH : 3}px`,
-                                background: 'var(--neon-magenta)',
+                                background: REPORT_SERIES_COLORS.expense,
                               }}
                               title={`${w.label} Salidas: ${formatMoney(w.expense, symbol)}`}
                             />
@@ -1272,8 +1322,8 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                   marginTop: '10px',
                 }}
               >
-                <span style={{ color: 'var(--neon-emerald)' }}>■ Entradas (+)</span>
-                <span style={{ color: 'var(--neon-magenta)' }}>■ Salidas (-)</span>
+                <span style={{ color: REPORT_SERIES_COLORS.income }}>■ Entradas (+)</span>
+                <span style={{ color: REPORT_SERIES_COLORS.expense }}>■ Salidas (-)</span>
               </div>
             </div>
           ) : (
@@ -1288,7 +1338,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                     {budgetVsActualBars.map((b) => {
                       const planH = Math.max(4, Math.round((b.plan / maxVal) * 140));
                       const spentH = Math.max(4, Math.round((b.spent / maxVal) * 140));
-                      const over = b.spent > b.plan && b.plan > 0;
+                      const over = b.spent > b.plan;
                       return (
                         <div key={b.label} className="vbar-group">
                           <div className="vbar-pair">
@@ -1297,7 +1347,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               style={{
                                 height: `${b.plan > 0 ? planH : 3}px`,
                                 background: 'var(--neon-cyan-dim)',
-                                border: '1px solid var(--neon-cyan)',
+                                border: `1px solid ${REPORT_SERIES_COLORS.planned}`,
                               }}
                               title={`${b.label} Planificado: ${formatMoney(b.plan, symbol)}`}
                             />
@@ -1305,7 +1355,9 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               className="vbar-col"
                               style={{
                                 height: `${b.spent > 0 ? spentH : 3}px`,
-                                background: over ? 'var(--neon-magenta)' : b.color,
+                                background: over
+                                  ? REPORT_SERIES_COLORS.overBudget
+                                  : REPORT_SERIES_COLORS.actual,
                               }}
                               title={`${b.label} Gastado: ${formatMoney(b.spent, symbol)}`}
                             />
@@ -1322,13 +1374,15 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                 style={{
                   display: 'flex',
                   justifyContent: 'center',
-                  gap: '18px',
+                  flexWrap: 'wrap',
+                  gap: '6px 18px',
                   fontSize: '0.76rem',
                   marginTop: '10px',
                 }}
               >
-                <span style={{ color: 'var(--neon-cyan)' }}>■ Planificado</span>
-                <span style={{ color: 'var(--neon-amber)' }}>■ Ejecutado Real</span>
+                <span style={{ color: REPORT_SERIES_COLORS.planned }}>■ Planificado</span>
+                <span style={{ color: REPORT_SERIES_COLORS.actual }}>■ Ejecutado</span>
+                <span style={{ color: REPORT_SERIES_COLORS.overBudget }}>■ Sobre presupuesto</span>
               </div>
             </div>
           )}
@@ -1378,14 +1432,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <div
                 style={{
                   width: `${channelComparison.pctEf}%`,
-                  background: 'var(--neon-emerald)',
+                  background: REPORT_SERIES_COLORS.cash,
                   transition: 'width 0.25s',
                 }}
               />
               <div
                 style={{
                   width: `${channelComparison.pctTr}%`,
-                  background: 'var(--neon-violet)',
+                  background: REPORT_SERIES_COLORS.transfer,
                   transition: 'width 0.25s',
                 }}
               />
@@ -1397,6 +1451,19 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
               <span className="kpi-label">
                 <TrendingUp size={15} className="text-cyan" /> Evolución Histórica Mensual ({code})
               </span>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+                gap: '6px 14px',
+                fontSize: '0.72rem',
+                marginBottom: '4px',
+              }}
+            >
+              <span style={{ color: REPORT_SERIES_COLORS.income }}>■ Disponible</span>
+              <span style={{ color: REPORT_SERIES_COLORS.expense }}>■ Salidas</span>
             </div>
 
             {(() => {
@@ -1419,7 +1486,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                             className="vbar-col"
                             style={{
                               height: `${mb.inflow > 0 ? inH : 3}px`,
-                              background: 'var(--neon-cyan)',
+                              background: REPORT_SERIES_COLORS.income,
                             }}
                             title={`${mb.label} Disponible: ${formatMoney(mb.inflow, symbol)}`}
                           />
@@ -1427,7 +1494,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                             className="vbar-col"
                             style={{
                               height: `${mb.outflow > 0 ? outH : 3}px`,
-                              background: 'var(--neon-magenta)',
+                              background: REPORT_SERIES_COLORS.expense,
                             }}
                             title={`${mb.label} Salidas: ${formatMoney(mb.outflow, symbol)}`}
                           />

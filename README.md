@@ -1,4 +1,4 @@
-# Neon Kakeibo v2.9.2 · Programa de Escritorio para Windows (`NeonKakeibo.exe`)
+# Neon Kakeibo v2.9.3 · Gestión Personal en Windows, Linux y Android
 
 Sistema personal de gestión mensual de gastos e inversiones con estética **Cyber-Neon**, inspirado en las libretas tradicionales de finanzas del hogar de **Japón (*Kakeibo* 家計簿)**, **Corea (*Gagyebu* 가계부)** y **China (*Ji Zhang Ben* 记账本)**, adaptado a la realidad de pagos en paralelo (**Efectivo** y **Transferencia**) y múltiples monedas (**CUP**, **USD**, **MLC**, **EUR**, etc.).
 
@@ -66,6 +66,7 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * **Diagnóstico Inteligente de Fugas y Ritmo Diario:** Detecta excesos en comisiones de transferencia, gastos hormiga (*Gusto + Imprevisto*), sobres excedidos, saltos mensuales por categoría y autonomía de saldo en días.
   * **Imprimir / Guardar PDF del Mes** y **Buscador Global Multi-Mes y Multi-Moneda** en *Historial y Respaldo* para localizar cuánto gastaste o cobraste de cualquier concepto desde el Día 1.
   * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)**, **Curva Diaria de Saldos**, **Barras Comparativas**, **División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
+  * **Paleta coherente (`v2.9.3`):** colores diferenciados para categorías, series con colores semánticos estables y leyendas que coinciden con los gráficos, adaptadas al tema visual.
 * **Ventanas Emergentes Protegidas:** Ningún modal se cierra al hacer clic accidental fuera de él, evitando perder cambios sin guardar.
 * **Monedas de Cuba y Multimoneda en Paralelo (`CUP`, `USD`, `MLC`, `EUR`...)**:
   * Incluye **Peso Cubano (`CUP`)**, **Dólar Estadounidense (`USD`)**, **`MLC`**, **Euro (`EUR`)** y monedas internacionales adicionales.

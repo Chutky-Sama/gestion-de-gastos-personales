@@ -1,4 +1,4 @@
-name: Build and publish Linux and Android packages
+name: Build and publish Windows, Linux, and Android packages
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   linux:
     name: Linux AppImage and Debian package
-    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.2]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.3]')
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source
@@ -47,15 +47,16 @@ jobs:
 
       - name: Check Linux package metadata
         run: |
-          dpkg-deb --info artifacts/linux/NeonKakeibo-2.9.2-amd64.deb
-          test -s artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage
-          file artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage
+          dpkg-deb --info artifacts/linux/NeonKakeibo-2.9.3-amd64.deb
+          test "$(dpkg-deb --field artifacts/linux/NeonKakeibo-2.9.3-amd64.deb Version)" = "2.9.3"
+          test -s artifacts/linux/NeonKakeibo-2.9.3-x86_64.AppImage
+          file artifacts/linux/NeonKakeibo-2.9.3-x86_64.AppImage
 
       - name: Stage Linux packages
         run: |
           mkdir -p release-assets
-          cp artifacts/linux/NeonKakeibo-2.9.2-amd64.deb release-assets/
-          cp artifacts/linux/NeonKakeibo-2.9.2-x86_64.AppImage release-assets/
+          cp artifacts/linux/NeonKakeibo-2.9.3-amd64.deb release-assets/
+          cp artifacts/linux/NeonKakeibo-2.9.3-x86_64.AppImage release-assets/
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
@@ -67,7 +68,6 @@ jobs:
 
   android:
     name: Android APK
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[publish-v2.9.2]')
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source
@@ -104,7 +104,7 @@ jobs:
 
       - name: Build installable APK
         env:
-          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]') }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.3]') }}
         run: |
           chmod +x android/gradlew
           cd android
@@ -128,29 +128,34 @@ jobs:
 
       - name: Verify APK
         env:
-          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]') }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.3]') }}
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -t "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           EXPECTED_PACKAGE=com.neonkakeibo.app.preview
+          EXPECTED_VERSION=2.9.3-preview
           if [ "$PUBLISH_RELEASE" = "true" ]; then
             EXPECTED_PACKAGE=com.neonkakeibo.app
+            EXPECTED_VERSION=2.9.3
           fi
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='$EXPECTED_PACKAGE'" <<< "$BADGING"
+          grep -F "versionCode='20903'" <<< "$BADGING"
+          grep -F "versionName='$EXPECTED_VERSION'" <<< "$BADGING"
 
       - name: Stage Android APK
         run: |
           mkdir -p release-assets
           cp android/app/build/outputs/apk/debug/app-debug.apk \
-            release-assets/NeonKakeibo-2.9.2-preview-android.apk
+            release-assets/NeonKakeibo-2.9.3-preview-android.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: release-assets/NeonKakeibo-2.9.2-preview-android.apk
+          path: release-assets/NeonKakeibo-2.9.3-preview-android.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -172,7 +177,7 @@ jobs:
           PREVIEW_TAG: apk-preview-${{ github.sha }}
         run: |
           set -euo pipefail
-          APK=release-assets/NeonKakeibo-2.9.2-preview-android.apk
+          APK=release-assets/NeonKakeibo-2.9.3-preview-android.apk
           test -s "$APK"
           if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$PREVIEW_TAG" "$APK" \
@@ -188,10 +193,11 @@ jobs:
           fi
 
   publish:
-    name: Update Linux and Windows assets in v2.9.2
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.2]')
+    name: Publish Windows, Linux, and Android assets for v2.9.3
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.3]')
     needs:
       - linux
+      - android
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source and Windows executable
@@ -203,36 +209,50 @@ jobs:
           name: linux-packages
           path: release-assets
 
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
       - name: Add the tested Windows executable
         run: cp NeonKakeibo.exe release-assets/NeonKakeibo.exe
 
-      - name: Upload assets and verify SHA-256 digests
+      - name: Publish all packages and verify SHA-256 digests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: v2.9.2
+          RELEASE_TAG: v2.9.3
         run: |
           set -euo pipefail
-          RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
-          ANDROID_DIGEST="$(jq -r '[.assets[] | select(.name == "NeonKakeibo-2.9.2-android.apk") | .digest] | if length == 1 then .[0] // "" else "" end' <<< "$RELEASE_JSON")"
-          if [[ ! "$ANDROID_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "The existing stable Android APK has no SHA-256 release digest" >&2
-            exit 1
-          fi
-          printf '%s  %s\n' "${ANDROID_DIGEST#sha256:}" \
-            NeonKakeibo-2.9.2-android.apk > release-assets/SHA256SUMS.txt
+          mv release-assets/NeonKakeibo-2.9.3-preview-android.apk \
+            release-assets/NeonKakeibo-2.9.3-android.apk
           (
             cd release-assets
-            sha256sum NeonKakeibo.exe \
-              NeonKakeibo-2.9.2-amd64.deb \
-              NeonKakeibo-2.9.2-x86_64.AppImage >> SHA256SUMS.txt
+            sha256sum \
+              NeonKakeibo.exe \
+              NeonKakeibo-2.9.3-amd64.deb \
+              NeonKakeibo-2.9.3-x86_64.AppImage \
+              NeonKakeibo-2.9.3-android.apk > SHA256SUMS.txt
           )
-          gh release upload "$RELEASE_TAG" \
-            release-assets/NeonKakeibo.exe \
-            release-assets/NeonKakeibo-2.9.2-amd64.deb \
-            release-assets/NeonKakeibo-2.9.2-x86_64.AppImage \
-            release-assets/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
+
+          release_assets=(
+            release-assets/NeonKakeibo.exe
+            release-assets/NeonKakeibo-2.9.3-amd64.deb
+            release-assets/NeonKakeibo-2.9.3-x86_64.AppImage
+            release-assets/NeonKakeibo-2.9.3-android.apk
+            release-assets/SHA256SUMS.txt
+          )
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${release_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" "${release_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Neon Kakeibo $RELEASE_TAG" \
+              --notes "Versión estable con instaladores para Windows, Linux y Android. Incluye paleta de informes diferenciada y coherente. SHA256SUMS.txt verifica los cuatro paquetes."
+          fi
 
           RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
           verify_release_digest() {
@@ -247,11 +267,10 @@ jobs:
           }
           for asset in \
             NeonKakeibo.exe \
-            NeonKakeibo-2.9.2-amd64.deb \
-            NeonKakeibo-2.9.2-x86_64.AppImage \
+            NeonKakeibo-2.9.3-amd64.deb \
+            NeonKakeibo-2.9.3-x86_64.AppImage \
+            NeonKakeibo-2.9.3-android.apk \
             SHA256SUMS.txt; do
             expected="$(sha256sum "release-assets/${asset}" | cut -d ' ' -f 1)"
             verify_release_digest "$asset" "$expected"
           done
-          verify_release_digest \
-            NeonKakeibo-2.9.2-android.apk "${ANDROID_DIGEST#sha256:}"
