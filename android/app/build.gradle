@@ -16,6 +16,17 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        androidDistribution {
+            def signingStoreFile = project.findProperty('androidSigningStoreFile')
+            if (signingStoreFile) {
+                storeFile file(signingStoreFile)
+                storePassword project.findProperty('androidSigningStorePassword')
+                keyAlias project.findProperty('androidSigningKeyAlias')
+                keyPassword project.findProperty('androidSigningKeyPassword')
+            }
+        }
+    }
     buildTypes {
         debug {
             if (project.hasProperty('previewPackage')) {
@@ -23,10 +34,16 @@ android {
                 versionNameSuffix '-preview'
                 resValue 'string', 'app_name', 'Neon Kakeibo Preview'
             }
+            if (project.hasProperty('androidSigningStoreFile')) {
+                signingConfig signingConfigs.androidDistribution
+            }
         }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (project.hasProperty('androidSigningStoreFile')) {
+                signingConfig signingConfigs.androidDistribution
+            }
         }
     }
 }

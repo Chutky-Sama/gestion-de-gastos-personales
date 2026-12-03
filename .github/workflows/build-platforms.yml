@@ -106,11 +106,29 @@ jobs:
       - name: Build installable APK
         env:
           PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]') }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x android/gradlew
           cd android
           gradle_args=()
-          if [ "$PUBLISH_RELEASE" != "true" ]; then
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            : "${ANDROID_KEYSTORE_BASE64:?Add the historical APK keystore as the ANDROID_KEYSTORE_BASE64 Actions secret}"
+            : "${ANDROID_KEYSTORE_PASSWORD:?Add ANDROID_KEYSTORE_PASSWORD to repository Actions secrets}"
+            : "${ANDROID_KEY_ALIAS:?Add ANDROID_KEY_ALIAS to repository Actions secrets}"
+            : "${ANDROID_KEY_PASSWORD:?Add ANDROID_KEY_PASSWORD to repository Actions secrets}"
+            KEYSTORE_PATH="$RUNNER_TEMP/neon-kakeibo-signing.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            test -s "$KEYSTORE_PATH"
+            gradle_args=(
+              "-PandroidSigningStoreFile=$KEYSTORE_PATH"
+              "-PandroidSigningStorePassword=$ANDROID_KEYSTORE_PASSWORD"
+              "-PandroidSigningKeyAlias=$ANDROID_KEY_ALIAS"
+              "-PandroidSigningKeyPassword=$ANDROID_KEY_PASSWORD"
+            )
+          else
             gradle_args=(-PpreviewPackage=true)
           fi
           set +e
@@ -169,27 +187,40 @@ jobs:
           }
           candidate="$(signing_certificate "$APK")"
           mismatch=0
+          release_blocker=0
+          previous_293=""
+          previous_294=""
           for version in 2.9.3 2.9.4; do
             previous="$(signing_certificate "$CHECK_DIR/NeonKakeibo-${version}-android.apk")"
             printf 'Android signer v%s: %s\n' "$version" "$previous"
+            if [[ "$version" == "2.9.3" ]]; then
+              previous_293="$previous"
+            else
+              previous_294="$previous"
+            fi
             if [[ "$candidate" != "$previous" ]]; then
               mismatch=1
-              if [[ "$PUBLISH_RELEASE" == "true" ]]; then
-                echo "::error title=Android update signature mismatch::The candidate APK signer does not match the published v${version} certificate."
+              if [[ "$PUBLISH_RELEASE" == "true" && "$version" == "2.9.4" ]]; then
+                echo "::error title=Android update signature mismatch::The candidate APK signer does not match the latest stable v2.9.4 certificate."
+                release_blocker=1
               else
-                echo "::warning title=Android update signature mismatch::The candidate APK cannot update installations signed for v${version}; stable release is blocked until signing compatibility is resolved."
+                echo "::warning title=Android update signature mismatch::The candidate APK cannot update installations signed for v${version}."
               fi
             fi
           done
+          if [[ "$previous_293" != "$previous_294" ]]; then
+            echo "::warning title=Published Android releases use different signers::One APK cannot perform an in-place update from both v2.9.3 and v2.9.4; older installations may need JSON migration."
+          fi
 
           if [[ "$mismatch" -ne 0 ]]; then
             printf 'Candidate signer: %s\n' "$candidate"
             {
               echo '### Android signing compatibility'
-              echo 'The candidate APK does not match the certificate(s) used by one or more published stable releases.'
-              echo 'A stable release is blocked until the historical signing key or a user-approved backup migration is resolved.'
+              echo 'The candidate APK does not match every historical release certificate.'
+              echo 'Only a candidate matching the latest stable v2.9.4 certificate may be published as an in-place update.'
+              echo 'Installations signed with a different historical certificate require JSON export and a one-time reinstall.'
             } >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            if [[ "$release_blocker" -ne 0 ]]; then
               exit 1
             fi
           else
