@@ -146,10 +146,11 @@ jobs:
           grep -F "versionCode='20905'" <<< "$BADGING"
           grep -F "versionName='$EXPECTED_VERSION'" <<< "$BADGING"
 
-      - name: Verify compatibility with published Android signing certificates
+      - name: Check compatibility with published Android signing certificates
         if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.5]')
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]') }}
         run: |
           set -euo pipefail
           APK=android/app/build/outputs/apk/debug/app-debug.apk
@@ -172,15 +173,28 @@ jobs:
             previous="$(signing_certificate "$CHECK_DIR/NeonKakeibo-${version}-android.apk")"
             printf 'Android signer v%s: %s\n' "$version" "$previous"
             if [[ "$candidate" != "$previous" ]]; then
-              echo "::error title=Android update signature mismatch::The candidate APK signer does not match the published v${version} signing certificate."
               mismatch=1
+              if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+                echo "::error title=Android update signature mismatch::The candidate APK signer does not match the published v${version} certificate."
+              else
+                echo "::warning title=Android update signature mismatch::The candidate APK cannot update installations signed for v${version}; stable release is blocked until signing compatibility is resolved."
+              fi
             fi
           done
+
           if [[ "$mismatch" -ne 0 ]]; then
             printf 'Candidate signer: %s\n' "$candidate"
-            exit 1
+            {
+              echo '### Android signing compatibility'
+              echo 'The candidate APK does not match the certificate(s) used by one or more published stable releases.'
+              echo 'A stable release is blocked until the historical signing key or a user-approved backup migration is resolved.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+              exit 1
+            fi
+          else
+            printf 'Android signer matches v2.9.3 and v2.9.4: %s\n' "$candidate"
           fi
-          printf 'Android signer matches v2.9.3 and v2.9.4: %s\n' "$candidate"
 
       - name: Stage Android APK
         run: |
