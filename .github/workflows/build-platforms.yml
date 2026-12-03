@@ -68,6 +68,7 @@ jobs:
 
   android:
     name: Android APK
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[apk-preview]') || contains(github.event.head_commit.message, '[publish-v2.9.3]')
     runs-on: ubuntu-22.04
     steps:
       - name: Check out source
@@ -158,6 +159,68 @@ jobs:
           path: release-assets/NeonKakeibo-2.9.3-preview-android.apk
           if-no-files-found: error
           retention-days: 14
+
+  windows-preview:
+    name: Publish Windows-only preview release
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[windows-preview]')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out the review commit
+        uses: actions/checkout@v4
+
+      - name: Verify and package the Windows x64 executable
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+
+          data = Path('NeonKakeibo.exe').read_bytes()
+          pe_offset = struct.unpack_from('<I', data, 0x3c)[0]
+          assert data[:2] == b'MZ' and data[pe_offset:pe_offset + 4] == bytes((80, 69, 0, 0))
+          assert struct.unpack_from('<H', data, pe_offset + 4)[0] == 0x8664
+          assert b'Elige el tipo y registra el costo' in data
+          print(f'Validated Windows x64 executable ({len(data)} bytes).')
+          PY
+          mkdir -p release-assets
+          cp NeonKakeibo.exe release-assets/NeonKakeibo-Windows-x64.exe
+          python3 - <<'PY'
+          from zipfile import ZipFile, ZIP_DEFLATED
+          with ZipFile('release-assets/NeonKakeibo-Windows-x64.zip', 'w', ZIP_DEFLATED, compresslevel=6) as archive:
+              archive.write('NeonKakeibo.exe', 'NeonKakeibo.exe')
+          with ZipFile('release-assets/NeonKakeibo-Windows-x64.zip') as archive:
+              assert archive.testzip() is None
+          PY
+          cd release-assets
+          sha256sum NeonKakeibo-Windows-x64.exe NeonKakeibo-Windows-x64.zip > SHA256SUMS.txt
+
+      - name: Publish the Windows-only preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v2.9.3-windows-preview.1
+        run: |
+          set -euo pipefail
+          release_assets=(
+            release-assets/NeonKakeibo-Windows-x64.exe
+            release-assets/NeonKakeibo-Windows-x64.zip
+            release-assets/SHA256SUMS.txt
+          )
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${release_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${release_assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_REF_NAME" --title "Neon Kakeibo v2.9.3 · Vista previa de Windows" --notes "Vista previa solo para Windows x64, para confirmar el tutorial de inicio simplificado a 27 paradas. Incluye el ejecutable portátil y un ZIP con el mismo ejecutable, además de SHA256SUMS.txt. La release estable v2.9.3 no se modifica. No incluye paquetes Linux ni Android; se prepararán después de la confirmación." --prerelease
+          fi
+
+          release_json="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
+          for asset in "${release_assets[@]}"; do
+            name="$(basename "$asset")"
+            expected="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            actual="$(jq -r --arg name "$name" '[.assets[] | select(.name == $name) | .digest] | if length == 1 then .[0] // "" else "" end' <<< "$release_json")"
+            if [[ "$actual" != "sha256:${expected}" ]]; then
+              echo "Digest mismatch for $name: expected sha256:$expected, release reports ${actual:-missing}" >&2
+              exit 1
+            fi
+            echo "Verified $name (sha256:$expected)"
+          done
 
   preview-download:
     name: Provide a direct Android preview download
