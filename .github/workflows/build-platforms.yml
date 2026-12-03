@@ -167,14 +167,19 @@ jobs:
               | awk 'tolower($0) ~ /certificate sha-256 digest/ { print tolower($NF); found = 1; exit } END { if (!found) exit 1 }'
           }
           candidate="$(signing_certificate "$APK")"
+          mismatch=0
           for version in 2.9.3 2.9.4; do
             previous="$(signing_certificate "$CHECK_DIR/NeonKakeibo-${version}-android.apk")"
             printf 'Android signer v%s: %s\n' "$version" "$previous"
             if [[ "$candidate" != "$previous" ]]; then
               echo "::error title=Android update signature mismatch::The candidate APK signer does not match the published v${version} signing certificate."
-              exit 1
+              mismatch=1
             fi
           done
+          if [[ "$mismatch" -ne 0 ]]; then
+            printf 'Candidate signer: %s\n' "$candidate"
+            exit 1
+          fi
           printf 'Android signer matches v2.9.3 and v2.9.4: %s\n' "$candidate"
 
       - name: Stage Android APK
