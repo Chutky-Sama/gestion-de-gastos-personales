@@ -115,13 +115,21 @@ jobs:
           cd android
           gradle_args=()
           if [ "$PUBLISH_RELEASE" = "true" ]; then
-            : "${ANDROID_KEYSTORE_BASE64:?Add the historical APK keystore as the ANDROID_KEYSTORE_BASE64 Actions secret}"
-            : "${ANDROID_KEYSTORE_PASSWORD:?Add ANDROID_KEYSTORE_PASSWORD to repository Actions secrets}"
-            : "${ANDROID_KEY_ALIAS:?Add ANDROID_KEY_ALIAS to repository Actions secrets}"
-            : "${ANDROID_KEY_PASSWORD:?Add ANDROID_KEY_PASSWORD to repository Actions secrets}"
+            for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [ -z "${!secret_name:-}" ]; then
+                echo "::error title=Missing Android signing secret::$secret_name is required before publishing v2.9.5."
+                exit 1
+              fi
+            done
             KEYSTORE_PATH="$RUNNER_TEMP/neon-kakeibo-signing.jks"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            test -s "$KEYSTORE_PATH"
+            if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+              echo "::error title=Invalid Android keystore encoding::ANDROID_KEYSTORE_BASE64 must be base64-encoded keystore data."
+              exit 1
+            fi
+            if [ ! -s "$KEYSTORE_PATH" ]; then
+              echo "::error title=Empty Android keystore::The decoded ANDROID_KEYSTORE_BASE64 is empty."
+              exit 1
+            fi
             gradle_args=(
               "-PandroidSigningStoreFile=$KEYSTORE_PATH"
               "-PandroidSigningStorePassword=$ANDROID_KEYSTORE_PASSWORD"
