@@ -203,9 +203,12 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
 
   const handleExportJson = async () => {
     try {
-      await exportDatabaseAsJson(db);
+      const result = await exportDatabaseAsJson(db);
+      if (result.savedToPhone && !result.cancelled) {
+        showBackupFeedback('Respaldo JSON guardado en la ubicación elegida.');
+      }
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'No se pudo compartir el respaldo JSON.');
+      alert(err instanceof Error ? err.message : 'No se pudo guardar el respaldo JSON.');
     }
   };
 
@@ -452,7 +455,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
               className="btn btn-cyan btn-sm"
               onClick={handleExportJson}
             >
-              <Download size={14} /> Respaldo JSON
+              <Download size={14} />
+              {desktopInfo.platform === 'android' ? 'Guardar JSON en el teléfono' : 'Respaldo JSON'}
             </button>
 
             <button
@@ -542,11 +546,18 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({
             <HardDrive size={16} className="text-cyan" /> Datos guardados en este dispositivo
           </div>
           <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.6 }}>
-            La libreta se guarda automáticamente en el almacenamiento privado de la app. Para
-            conservar una copia fuera del teléfono, usa “Respaldo JSON” y elige dónde compartirla
-            o guardarla. La programación silenciosa de salvas es una función de escritorio y no está
-            disponible en esta versión móvil.
+            La libreta se guarda automáticamente en el almacenamiento privado de la app (
+            <code>NeonKakeibo/kakeibo-store.json</code>), no en Descargas.{' '}
+            {desktopInfo.platform === 'android'
+              ? 'Android conserva esos datos al instalar una actualización compatible sobre la misma app; desinstalarla puede borrarlos. Para elegir una carpeta o proveedor de archivos, usa “Guardar JSON en el teléfono” y luego podrás recuperarlo con “Importar Respaldo”. '
+              : 'Para crear una copia fuera del espacio privado de la app, usa “Respaldo JSON” y elige dónde compartirla o guardarla. '}
+            La programación silenciosa de salvas es una función de escritorio y no está disponible aquí.
           </p>
+          {backupFeedback && (
+            <p role="status" style={{ margin: '8px 0 0', color: 'var(--neon-emerald)', fontSize: '0.82rem' }}>
+              ✓ {backupFeedback}
+            </p>
+          )}
         </div>
       )}
 

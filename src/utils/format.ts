@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { CURRENCY_OPTIONS, CurrencyOption, findCurrencyOption } from '../../shared/currencies';
@@ -14,6 +14,12 @@ import {
 
 export { CURRENCY_OPTIONS, findCurrencyOption };
 export type { CurrencyOption };
+
+interface AndroidBackupExporterPlugin {
+  saveJson(options: { fileName: string; content: string }): Promise<{ cancelled: boolean }>;
+}
+
+const AndroidBackupExporter = registerPlugin<AndroidBackupExporterPlugin>('AndroidBackup');
 
 export function formatMoney(amount: number, symbol = '$', showPlus = false): string {
   const num = Number.isFinite(amount) ? amount : 0;
@@ -298,9 +304,19 @@ async function exportFile(filename: string, content: string, mimeType: string): 
   URL.revokeObjectURL(url);
 }
 
-export async function exportDatabaseAsJson(db: AppDatabase): Promise<void> {
+export async function exportDatabaseAsJson(
+  db: AppDatabase
+): Promise<{ cancelled: boolean; savedToPhone: boolean }> {
   const filename = `libreta-kakeibo-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-  await exportFile(filename, JSON.stringify(db, null, 2), 'application/json');
+  const content = JSON.stringify(db, null, 2);
+
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    const result = await AndroidBackupExporter.saveJson({ fileName: filename, content });
+    return { cancelled: result.cancelled, savedToPhone: true };
+  }
+
+  await exportFile(filename, content, 'application/json');
+  return { cancelled: false, savedToPhone: false };
 }
 
 export async function exportAllEntriesAsCsv(db: AppDatabase): Promise<void> {
