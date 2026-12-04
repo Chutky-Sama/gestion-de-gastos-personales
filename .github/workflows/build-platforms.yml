@@ -1,0 +1,380 @@
+name: Build and publish Windows, Linux, and Android packages
+
+on:
+  push:
+    branches:
+      - arena/0c0efd92-gestion-de-gastos-personales
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux AppImage and Debian package
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.5]')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Download AppImage tool
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            --output "$RUNNER_TEMP/appimagetool"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      - name: Build Linux packages
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: npm run build:linux
+
+      - name: Check Linux package metadata
+        run: |
+          dpkg-deb --info artifacts/linux/NeonKakeibo-2.9.5-amd64.deb
+          test "$(dpkg-deb --field artifacts/linux/NeonKakeibo-2.9.5-amd64.deb Version)" = "2.9.5"
+          test -s artifacts/linux/NeonKakeibo-2.9.5-x86_64.AppImage
+          file artifacts/linux/NeonKakeibo-2.9.5-x86_64.AppImage
+
+      - name: Stage Linux packages
+        run: |
+          mkdir -p release-assets
+          cp artifacts/linux/NeonKakeibo-2.9.5-amd64.deb release-assets/
+          cp artifacts/linux/NeonKakeibo-2.9.5-x86_64.AppImage release-assets/
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android APK
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[apk-preview]') || contains(github.event.head_commit.message, '[publish-v2.9.5]')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build web app and sync Capacitor
+        run: npm run build:android
+
+      - name: Build installable APK
+        id: build-apk
+        env:
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]') }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          gradle_args=()
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [ -z "${!secret_name:-}" ]; then
+                echo "::error title=Missing Android signing secret::$secret_name is required to publish the v2.9.5 migration release."
+                exit 1
+              fi
+            done
+
+            KEYSTORE_PATH="$RUNNER_TEMP/neon-kakeibo-signing.jks"
+            if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+              echo "::error title=Invalid Android keystore encoding::ANDROID_KEYSTORE_BASE64 must contain the Base64-encoded new release keystore."
+              exit 1
+            fi
+            if [ ! -s "$KEYSTORE_PATH" ]; then
+              echo "::error title=Empty Android keystore::The decoded keystore is empty."
+              exit 1
+            fi
+
+            expected_signer="$(keytool -exportcert \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD \
+              | sha256sum | awk '{ print tolower($1) }')"
+            if [[ ! "$expected_signer" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error title=Invalid Android signing key::Could not read the configured keystore alias or password."
+              exit 1
+            fi
+            printf 'signer_sha256=%s\n' "$expected_signer" >> "$GITHUB_OUTPUT"
+
+            export ORG_GRADLE_PROJECT_androidSigningStoreFile="$KEYSTORE_PATH"
+            export ORG_GRADLE_PROJECT_androidSigningStorePassword="$ANDROID_KEYSTORE_PASSWORD"
+            export ORG_GRADLE_PROJECT_androidSigningKeyAlias="$ANDROID_KEY_ALIAS"
+            export ORG_GRADLE_PROJECT_androidSigningKeyPassword="$ANDROID_KEY_PASSWORD"
+          else
+            gradle_args=(-PpreviewPackage=true)
+          fi
+
+          set +e
+          (cd android && ./gradlew --no-daemon assembleDebug "${gradle_args[@]}" --stacktrace) > "$RUNNER_TEMP/gradle-build.log" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            detail="$(awk '/^\* What went wrong:/{show=1} /^\* Try:/{show=0} show{print}' "$RUNNER_TEMP/gradle-build.log" | head -n 45)"
+            if [ -z "$detail" ]; then
+              detail="$(grep -iE 'FAILURE:|error|failed|could not|exception|SDK|resource' "$RUNNER_TEMP/gradle-build.log" | tail -n 30)"
+            fi
+            detail="$(printf '%s' "$detail" | tr '\r\n' ' ' | cut -c1-5000)"
+            echo "::error title=Android Gradle failure::$detail"
+            exit "$status"
+          fi
+
+      - name: Verify APK
+        env:
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]') }}
+          ANDROID_EXPECTED_SIGNER_SHA256: ${{ steps.build-apk.outputs.signer_sha256 }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          EXPECTED_PACKAGE=com.neonkakeibo.app.preview
+          EXPECTED_VERSION=2.9.5-preview
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            EXPECTED_PACKAGE=com.neonkakeibo.app
+            EXPECTED_VERSION=2.9.5
+          fi
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='$EXPECTED_PACKAGE'" <<< "$BADGING"
+          grep -F "versionCode='20905'" <<< "$BADGING"
+          grep -F "versionName='$EXPECTED_VERSION'" <<< "$BADGING"
+
+          if [ "$PUBLISH_RELEASE" = "true" ]; then
+            actual_signer="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" \
+              | awk 'tolower($0) ~ /certificate sha-256 digest/ { gsub(/[^[:xdigit:]]/, "", $NF); print tolower($NF); found = 1; exit } END { if (!found) exit 1 }')"
+            if [[ "$actual_signer" != "$ANDROID_EXPECTED_SIGNER_SHA256" ]]; then
+              echo "::error title=Android signer does not match the new permanent keystore::The APK was not signed with the exact key configured for v2.9.5."
+              exit 1
+            fi
+            echo "Verified: the APK uses the permanent v2.9.5 migration signing key."
+          fi
+
+      - name: Document Android signing migration
+        if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[publish-v2.9.5]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]') }}
+          ANDROID_EXPECTED_SIGNER_SHA256: ${{ steps.build-apk.outputs.signer_sha256 }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          CHECK_DIR="$RUNNER_TEMP/android-signature-check"
+          mkdir -p "$CHECK_DIR"
+          for version in 2.9.3 2.9.4; do
+            gh release download "v${version}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "NeonKakeibo-${version}-android.apk" \
+              --dir "$CHECK_DIR"
+          done
+
+          signing_certificate() {
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$1" \
+              | awk 'tolower($0) ~ /certificate sha-256 digest/ { gsub(/[^[:xdigit:]]/, "", $NF); print tolower($NF); found = 1; exit } END { if (!found) exit 1 }'
+          }
+          previous_293="$(signing_certificate "$CHECK_DIR/NeonKakeibo-2.9.3-android.apk")"
+          previous_294="$(signing_certificate "$CHECK_DIR/NeonKakeibo-2.9.4-android.apk")"
+          printf 'Published v2.9.3 signer: %s\n' "$previous_293"
+          printf 'Published v2.9.4 signer: %s\n' "$previous_294"
+
+          if [[ "$previous_293" != "$previous_294" ]]; then
+            echo "::warning title=Android signing migration required::The published v2.9.3 and v2.9.4 APKs have different certificates. Neither can be updated from one replacement APK; users must export JSON, uninstall once, install v2.9.5, and import the backup."
+          fi
+
+          if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            candidate="$(signing_certificate "$APK")"
+            if [[ "$candidate" != "$ANDROID_EXPECTED_SIGNER_SHA256" ]]; then
+              echo "::error title=Android migration key verification failed::The v2.9.5 APK signer does not match the configured permanent keystore."
+              exit 1
+            fi
+            printf 'v2.9.5 permanent signer: %s\n' "$candidate"
+            {
+              echo '### Android one-time signing migration'
+              echo 'v2.9.3 and v2.9.4 use different historical signing certificates. The v2.9.5 migration APK is signed with the new permanent key.'
+              echo 'Before installing it, users must save a JSON backup in the old app, uninstall the old app, install v2.9.5, and import that backup. Do not uninstall before verifying the JSON file.'
+              echo 'Future updates signed with this permanent key can be installed in place.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '### Android one-time signing migration'
+              echo 'The existing v2.9.3 and v2.9.4 stable APKs use different certificates. The v2.9.5 release will use a new permanent signing key, so existing installations must export JSON and reinstall once.'
+              echo 'No signing secret is needed to build this separate preview APK.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stage Android APK
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            release-assets/NeonKakeibo-2.9.5-preview-android.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets/NeonKakeibo-2.9.5-preview-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  preview-download:
+    name: Provide a direct Android preview download
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[apk-preview]')
+    needs: android
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download Android preview APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Publish the APK-only preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_TAG: apk-preview-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          APK=release-assets/NeonKakeibo-2.9.5-preview-android.apk
+          test -s "$APK"
+          if gh release view "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$PREVIEW_TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$PREVIEW_TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Neon Kakeibo · APK de prueba" \
+              --notes "Vista previa solo para Android. Se instala como Neon Kakeibo Preview y no reemplaza la aplicación estable. Esta descarga no contiene paquetes para Linux ni Windows." \
+              --prerelease
+          fi
+
+  publish:
+    name: Publish Windows, Linux, and Android assets for v2.9.5
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v2.9.5]')
+    needs:
+      - linux
+      - android
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source and Windows executable
+        uses: actions/checkout@v4
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: release-assets
+
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Add the tested Windows executable
+        run: cp NeonKakeibo.exe release-assets/NeonKakeibo.exe
+
+      - name: Publish all packages and verify SHA-256 digests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v2.9.5
+        run: |
+          set -euo pipefail
+          mv release-assets/NeonKakeibo-2.9.5-preview-android.apk \
+            release-assets/NeonKakeibo-2.9.5-android.apk
+          (
+            cd release-assets
+            sha256sum \
+              NeonKakeibo.exe \
+              NeonKakeibo-2.9.5-amd64.deb \
+              NeonKakeibo-2.9.5-x86_64.AppImage \
+              NeonKakeibo-2.9.5-android.apk > SHA256SUMS.txt
+          )
+
+          release_assets=(
+            release-assets/NeonKakeibo.exe
+            release-assets/NeonKakeibo-2.9.5-amd64.deb
+            release-assets/NeonKakeibo-2.9.5-x86_64.AppImage
+            release-assets/NeonKakeibo-2.9.5-android.apk
+            release-assets/SHA256SUMS.txt
+          )
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${release_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" "${release_assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Neon Kakeibo $RELEASE_TAG" \
+              --notes "Versión estable para Windows, Linux y Android con selector del sistema Android para guardar respaldos JSON. IMPORTANTE: Android v2.9.5 inicia una migración única de firma. Antes de desinstalar v2.9.3 o v2.9.4, guarda y verifica un Respaldo JSON desde Historial y Respaldo; después instala v2.9.5 e importa la copia. No desinstales sin una copia verificada. Las futuras actualizaciones usarán la clave permanente y se instalarán normalmente. SHA256SUMS.txt verifica los cuatro paquetes."
+          fi
+
+          RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}")"
+          verify_release_digest() {
+            local name="$1" expected="$2" actual
+            actual="$(jq -r --arg name "$name" '[.assets[] | select(.name == $name) | .digest] | if length == 1 then .[0] // "" else "" end' <<< "$RELEASE_JSON")"
+            if [[ "$actual" != "sha256:${expected}" ]]; then
+              printf 'Digest mismatch for %s: expected sha256:%s, release reports %s\n' \
+                "$name" "$expected" "${actual:-missing}" >&2
+              return 1
+            fi
+            printf 'Verified release asset %s (sha256:%s)\n' "$name" "$expected"
+          }
+          for asset in \
+            NeonKakeibo.exe \
+            NeonKakeibo-2.9.5-amd64.deb \
+            NeonKakeibo-2.9.5-x86_64.AppImage \
+            NeonKakeibo-2.9.5-android.apk \
+            SHA256SUMS.txt; do
+            expected="$(sha256sum "release-assets/${asset}" | cut -d ' ' -f 1)"
+            verify_release_digest "$asset" "$expected"
+          done

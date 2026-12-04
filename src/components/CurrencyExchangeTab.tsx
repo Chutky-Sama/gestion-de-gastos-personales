@@ -521,8 +521,13 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
       </div>
 
       {/* 2. Manual Rate Board (Base CUP) */}
-      <div className="neon-card card-violet" style={{ marginBottom: '20px' }}>
+      <div
+        className="neon-card card-violet currency-board-card"
+        data-tour="exchange-rates"
+        style={{ marginBottom: '20px' }}
+      >
         <div
+          className="currency-board-header"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -553,7 +558,11 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
           </div>
 
           {availableExtraCurrencies.length > 0 && (
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <div
+              className="currency-board-add"
+              data-tour="exchange-add-currency"
+              style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
+            >
               <select
                 className="neon-select"
                 style={{ width: 'auto', fontSize: '0.8rem', padding: '6px 10px' }}
@@ -584,6 +593,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
         </div>
 
         <div
+          className="currency-board-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(265px, 1fr))',
@@ -599,6 +609,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
             return (
               <div
                 key={code}
+                className="currency-rate-card"
                 style={{
                   padding: '14px',
                   borderRadius: '12px',
@@ -699,6 +710,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
                 )}
 
                 <div
+                  className="currency-rate-card-actions"
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -750,7 +762,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
       {/* 3. Two-Column: Bidirectional Converter/Executor + Street Comparator & History */}
       <div className="two-col-grid">
         {/* Left: Converter + 1-Click Real Ledger Exchange */}
-        <div className="neon-card card-emerald">
+        <div className="neon-card card-emerald" data-tour="exchange-calculator">
           <div className="kpi-header" style={{ marginBottom: '12px' }}>
             <span className="kpi-label">
               <Calculator size={16} className="text-emerald" /> Calculadora y Cambio Real entre
@@ -764,6 +776,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
           >
             {/* Source Currency & Channel */}
             <div
+              className="exchange-source-card"
               style={{
                 padding: '12px',
                 borderRadius: '10px',
@@ -772,7 +785,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               }}
             >
               <label className="field-label">Tengo / Entrego</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
+              <div className="exchange-fields-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
                 <input
                   type="number"
                   step="0.01"
@@ -817,6 +830,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
 
             {/* Destination Currency & Channel */}
             <div
+              className="exchange-destination-card"
               style={{
                 padding: '12px',
                 borderRadius: '10px',
@@ -825,7 +839,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               }}
             >
               <label className="field-label">Equivale a / Recibo</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
+              <div className="exchange-fields-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
                 <div
                   className="neon-input mono-input text-emerald"
                   style={{
@@ -863,7 +877,10 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
 
             {/* Rate Override when CUP is one of the sides */}
             {(fromCurrency === 'CUP' || toCurrency === 'CUP') && fromCurrency !== toCurrency && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div
+                className="exchange-rate-override-grid"
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}
+              >
                 <div>
                   <label className="field-label">
                     Tasa en CUP usada (1 {fromCurrency === 'CUP' ? toCurrency : fromCurrency})
@@ -946,7 +963,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
                 conversionPreview.missingRate ||
                 conversionPreview.toAmt <= 0
               }
-              className={`btn ${applyToLedgers ? 'btn-emerald' : 'btn-cyan'}`}
+              className={`btn exchange-submit-button ${applyToLedgers ? 'btn-emerald' : 'btn-cyan'}`}
             >
               <ArrowLeftRight size={16} />
               {executing
@@ -960,7 +977,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
 
         {/* Right: Street Price Comparator + Offline Rate Log */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="neon-card card-amber">
+          <div className="neon-card card-amber" data-tour="exchange-comparator">
             <div className="kpi-header" style={{ marginBottom: '10px' }}>
               <span className="kpi-label">
                 <Scale size={16} className="text-amber" /> Comparador Rápido: ¿Me conviene pagar en
@@ -972,7 +989,10 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               compara al instante cuál te cuesta menos según tu tasa actual:
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+            <div
+              className="currency-comparator-price-grid"
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}
+            >
               <div>
                 <label className="field-label">Precio pedido en CUP</label>
                 <input
@@ -986,9 +1006,9 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="field-label">Precio pedido en Divisa</label>
-                <div style={{ display: 'flex', gap: '6px' }}>
+                <div>
+                  <label className="field-label">Precio pedido en Divisa</label>
+                  <div className="currency-comparator-foreign-price" style={{ display: 'flex', gap: '6px' }}>
                   <input
                     type="number"
                     step="0.01"
@@ -1014,7 +1034,10 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+            <div
+              className="currency-comparator-methods"
+              style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}
+            >
               <button
                 type="button"
                 className={`btn btn-sm ${
@@ -1080,7 +1103,7 @@ export const CurrencyExchangeTab: React.FC<CurrencyExchangeTabProps> = ({
           </div>
 
           {/* Local Offline History of Rates & Exchanges */}
-          <div className="neon-card">
+          <div className="neon-card" data-tour="exchange-history">
             <div className="kpi-header" style={{ marginBottom: '10px' }}>
               <span className="kpi-label">
                 <History size={15} className="text-cyan" /> Historial Local de Tasas y Cambios

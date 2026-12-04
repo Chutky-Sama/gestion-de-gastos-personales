@@ -385,7 +385,11 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
       />
 
       <form onSubmit={handleSaveAll}>
-        <div className="neon-card card-cyan distribution-panel" style={{ marginBottom: '20px' }}>
+        <div
+          className="neon-card card-cyan distribution-panel"
+          data-tour="budget-plan"
+          style={{ marginBottom: '20px' }}
+        >
           <div
             style={{
               display: 'flex',
@@ -409,6 +413,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
               type="submit"
               disabled={saving}
               className={`btn ${dirty ? 'btn-emerald' : 'btn-cyan'}`}
+              data-tour="budget-save"
             >
               <Check size={16} />
               {saving
@@ -880,7 +885,7 @@ export const EnvelopesTab: React.FC<EnvelopesTabProps> = ({
         </div>
 
         {/* Remaining Envelope Cards Grid */}
-        <div className="envelopes-grid">
+        <div className="envelopes-grid" data-tour="budget-envelopes">
           <div className="neon-card card-magenta">
             <div className="envelope-card-header">
               <div>

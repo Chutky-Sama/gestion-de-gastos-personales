@@ -150,8 +150,15 @@ export const App: React.FC = () => {
     }, 3400);
   }, []);
 
+  const openGuideNavigation = useCallback(() => setMobileMenuOpen(true), []);
+  const closeGuideNavigation = useCallback(() => setMobileMenuOpen(false), []);
+  const openGuideSalarySettings = useCallback(() => setIsSalaryModalOpen(true), []);
+  const closeGuideSalarySettings = useCallback(() => setIsSalaryModalOpen(false), []);
+
   const handleDismissWelcomeGuide = useCallback(async () => {
     setIsWelcomeGuideOpen(false);
+    setMobileMenuOpen(false);
+    setIsSalaryModalOpen(false);
     if (!db || db.profile.welcomeGuideSeen) return;
     try {
       const updated = await api.updateProfile({ welcomeGuideSeen: true });
@@ -405,7 +412,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Grouped Navigation */}
-          <nav className="sidebar-nav" aria-label="Navegación principal">
+          <nav className="sidebar-nav" data-tour="sidebar-navigation" aria-label="Navegación principal">
             <div className="sidebar-nav-group">
               <div className="sidebar-section-caption">Operación Mensual</div>
               <button
@@ -540,6 +547,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="sidebar-settings-btn"
+            data-tour="salary-settings-button"
             onClick={() => {
               setMobileMenuOpen(false);
               setIsSalaryModalOpen(true);
@@ -554,7 +562,7 @@ export const App: React.FC = () => {
       {/* Main Content Area */}
       <div className="app-main-area">
         {/* Clean Contextual Top Header */}
-        <header className="context-header">
+        <header className="context-header" data-tour="app-header">
           <div className="context-header-left">
             <button
               type="button"
@@ -567,7 +575,9 @@ export const App: React.FC = () => {
             <div>
               <div className="context-title-row">
                 <h1 className="context-page-title">{currentMeta.title}</h1>
-                <span className="context-currency-pill">{currencyCode}</span>
+                <span className="context-currency-pill" data-tour="active-currency">
+                  {currencyCode}
+                </span>
               </div>
               <p className="context-page-subtitle">{currentMeta.subtitle}</p>
             </div>
@@ -575,7 +585,11 @@ export const App: React.FC = () => {
 
           <div className="context-header-right">
             {/* Compact Live Balances Strip (Always accessible, never invasive) */}
-            <div className="live-balances-bar" title="Clic en cualquier saldo para cuadrar o ajustar">
+            <div
+              className="live-balances-bar"
+              data-tour="balances"
+              title="Clic en cualquier saldo para cuadrar o ajustar"
+            >
               <button
                 type="button"
                 className="balance-chip chip-efectivo"
@@ -657,6 +671,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-sm btn-ghost theme-trigger-btn"
+                data-tour="theme-picker"
                 onClick={() => setIsThemeMenuOpen((v) => !v)}
                 title={`Tema activo: ${getThemeDefinition(db.profile.themeId).name} (Clic para cambiar)`}
               >
@@ -1302,13 +1317,23 @@ export const App: React.FC = () => {
         }}
       />
 
-      <WelcomeGuide isOpen={isWelcomeGuideOpen} onDismiss={handleDismissWelcomeGuide} />
+      <WelcomeGuide
+        isOpen={isWelcomeGuideOpen}
+        activeTab={activeTab}
+        onNavigateTab={handleNavigateTab}
+        onOpenNavigation={openGuideNavigation}
+        onCloseNavigation={closeGuideNavigation}
+        onOpenSalarySettings={openGuideSalarySettings}
+        onCloseSalarySettings={closeGuideSalarySettings}
+        onDismiss={handleDismissWelcomeGuide}
+      />
 
       <SalaryQuickModal
         isOpen={isSalaryModalOpen}
         onClose={() => setIsSalaryModalOpen(false)}
         db={db}
         monthLabel={formatMonthLabel(activeMonth.monthKey)}
+        suppressAutoFocus={isWelcomeGuideOpen}
         onSave={async (payload) => {
           let next = await api.updateProfile({
             ledgerName: payload.ledgerName,

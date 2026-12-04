@@ -1,274 +1,717 @@
-import React, { useEffect, useState } from 'react';
+import React, { CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import {
   ArrowLeftRight,
+  Award,
+  Banknote,
   BookOpen,
+  Calculator,
+  CalendarCheck,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
   Coins,
+  Compass,
+  HandCoins,
   History,
   Layers,
+  Palette,
+  PieChart,
+  PiggyBank,
   Settings,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
 
+export type GuideTab =
+  | 'ledger'
+  | 'envelopes'
+  | 'debts'
+  | 'investments'
+  | 'goals'
+  | 'reports'
+  | 'exchange'
+  | 'history';
+
 interface WelcomeGuideProps {
   isOpen: boolean;
+  activeTab: GuideTab;
+  onNavigateTab: (tab: GuideTab) => void;
+  onOpenNavigation: () => void;
+  onCloseNavigation: () => void;
+  onOpenSalarySettings: () => void;
+  onCloseSalarySettings: () => void;
   onDismiss: () => void;
 }
 
-const GUIDE_STEPS = [
+interface GuideStep {
+  section: string;
+  tab?: GuideTab;
+  target: string;
+  fallbackTarget?: string;
+  clickTarget?: string;
+  formGroup?: string;
+  openNavigation?: boolean;
+  openModal?: boolean;
+  icon: LucideIcon;
+  title: string;
+  message: string;
+  example: string;
+}
+
+const GUIDE_STEPS: GuideStep[] = [
   {
-    icon: Sparkles,
-    eyebrow: 'PASO 1 · PRIMER RECORRIDO',
-    title: 'Primero, ubícate en tu libreta',
-    description:
-      'La aplicación se organiza por libreta, moneda y mes. El encabezado muestra el período y los saldos disponibles; el menú lateral abre cada herramienta.',
-    points: [
-      'El mes activo es el período cuyos movimientos y presupuesto estás viendo. Puedes cambiarlo desde el selector del encabezado.',
-      'La moneda activa aparece en el menú lateral. Cada moneda tiene sus propios ingresos, gastos y saldos.',
-      'Libro Diario registra lo que ocurrió; Presupuesto planifica cómo quieres distribuir el dinero.',
-    ],
-    example:
-      'Para un recorrido sencillo, comienza en el mes actual, revisa Libro Diario y después abre Presupuesto.',
-    tip: 'No tienes que llenar todos los módulos hoy. Puedes empezar con salario, gastos y efectivo / transferencia.',
+    section: 'EMPEZAMOS',
+    tab: 'ledger',
+    target: 'app-header',
+    icon: Compass,
+    title: '¡Hola! Esta es tu libreta',
+    message: 'Te mostraré las zonas principales. El paseo es solo de lectura: no guarda movimientos ni cambia tus saldos.',
+    example: 'Avanza con «Siguiente»; puedes salir y volver a abrir el tutorial cuando quieras.',
   },
   {
-    icon: Settings,
-    eyebrow: 'PASO 2 · PREPARACIÓN',
-    title: 'Configura el nombre y el salario',
-    description:
-      'Abre “Salario y Ajustes” en la parte inferior del menú lateral —también puedes pulsar el nombre de tu libreta— para preparar la moneda y el ingreso habitual.',
-    points: [
-      'Ponle un nombre fácil de reconocer a tu libreta, por ejemplo “Gastos de casa”.',
-      'Activa las monedas que realmente usas. Puedes habilitar otras más adelante.',
-      'Divide tu salario mensual entre efectivo y transferencia. Si cambias de moneda en el formulario, estarás editando esa libreta.',
-    ],
-    example:
-      'Si recibes 300 en efectivo y 200 por transferencia, anota cada parte en su campo: el total será 500, pero los canales seguirán separados.',
-    tip: 'El salario es la base de tu plan mensual. Si un mes varía, puedes corregirlo desde Presupuesto sin cambiar tus movimientos ya anotados.',
-  },
-  {
-    icon: Coins,
-    eyebrow: 'PASO 3 · MES Y MONEDAS',
-    title: 'Cambia de período o de moneda con cuidado',
-    description:
-      'Los meses y las monedas son espacios de trabajo independientes. Cambiar de vista no convierte ni mezcla automáticamente los importes.',
-    points: [
-      'Usa el selector del encabezado para abrir un mes anterior o futuro. Al abrir un mes nuevo, la aplicación lo prepara para esa moneda.',
-      'Usa las fichas CUP, USD u otras del menú lateral para cambiar de libreta.',
-      'En “Cambio de Divisas” puedes registrar tasas manuales y dejar constancia de una conversión real entre libretas.',
-    ],
-    example:
-      'Un gasto de 10 USD afecta la libreta USD, no el saldo CUP. Para reflejar un cambio real entre monedas, registra la operación en Cambio de Divisas.',
-    tip: 'Antes de anotar un movimiento, confirma en el encabezado que elegiste el mes y la moneda correctos.',
-  },
-  {
-    icon: BookOpen,
-    eyebrow: 'PASO 4 · LIBRO DIARIO',
-    title: 'Registra cada ingreso o gasto',
-    description:
-      'En “Libro Diario” anota los movimientos cuando ocurren. Así el saldo de cada canal refleja lo que has registrado, en lugar de depender de cálculos de memoria al final del mes.',
-    points: [
-      'Elige “Gasto (-)” o “Ingreso (+)”, escribe el concepto y el importe, y confirma la fecha.',
-      'Selecciona el canal de pago y la división que mejor describe el movimiento: Hogar, Deudas, Inversiones, Bolsillo o General.',
-      'Revisa el registro en la lista del diario. Si te equivocaste, puedes editarlo o eliminarlo.',
-    ],
-    example:
-      'Para una compra de alimentos de 25 en efectivo, registra un gasto de 25, elige Efectivo y clasifícalo en Hogar.',
-    tip: 'Usa conceptos concretos —por ejemplo “mercado semanal”— para encontrar y entender los gastos después.',
-  },
-  {
-    icon: ArrowLeftRight,
-    eyebrow: 'PASO 5 · EFECTIVO Y TRANSFERENCIA',
-    title: 'Mantén claros los dos canales',
-    description:
-      'Neon Kakeibo calcula el efectivo y la transferencia por separado. También puedes registrar pagos mixtos y traspasos sin confundirlos con ingresos nuevos.',
-    points: [
-      'En un pago mixto, indica cuánto salió de cada canal; ambas partes quedan asociadas a la misma operación.',
-      'Un traspaso mueve dinero de un canal al otro. Si hubo comisión, regístrala para que el saldo resultante sea correcto.',
-      'Usa el ajuste de saldo cuando necesites cuadrar la libreta con el dinero que realmente tienes; anota una nota que explique la diferencia.',
-    ],
-    example:
-      'Si una compra de 40 se pagó con 15 en efectivo y 25 por transferencia, usa la opción Mixto en lugar de registrar dos gastos sin relación.',
-    tip: 'Un cambio de efectivo a transferencia no es un ingreso: es el mismo dinero moviéndose entre canales.',
-  },
-  {
+    section: 'SALDOS',
+    tab: 'ledger',
+    target: 'balances',
     icon: Wallet,
-    eyebrow: 'PASO 6 · PRESUPUESTO',
-    title: 'Planifica el mes y deja que el saldo pase',
-    description:
-      'En “Presupuesto” reparte el dinero disponible entre los sobres y objetivos. El presupuesto es un plan; los gastos reales se anotan en Libro Diario.',
-    points: [
-      'Revisa por separado el salario de efectivo, el de transferencia y el saldo inicial que aparece para cada canal.',
-      'Asigna montos a Hogar, Deudas, Manutenciones, Inversiones y otros sobres. En Hogar puedes repartirlo por categorías.',
-      '“Arrastrar automáticamente el saldo del mes anterior” viene activado: el cierre se copia al siguiente mes como efectivo y transferencia, y se actualiza cuando cambian los movimientos.',
-    ],
-    example:
-      'Si al cierre quedan 30 en efectivo y 12 por transferencia, el siguiente mes recibe 30 y 12 en sus campos respectivos, no un único total de 42.',
-    tip: 'Si necesitas fijar una cantidad distinta, desactiva el arrastre en ese mes, guarda el plan y edita los dos saldos iniciales.',
+    title: 'Efectivo, Transferencia y Total',
+    message: 'Efectivo y Transferencia son saldos separados; Total es su suma.',
+    example: '20 en efectivo y 30 por transferencia dan un total de 50.',
   },
   {
+    section: 'MES Y MONEDA',
+    tab: 'ledger',
+    target: 'month-picker',
+    fallbackTarget: 'active-currency',
+    icon: CalendarDays,
+    title: 'Elige el período y la moneda',
+    message: 'Las flechas y el calendario cambian el mes, año o día que consultas. La etiqueta muestra la moneda activa: cada moneda mantiene sus propios movimientos y saldos.',
+    example: 'Cambiar de mes no borra apuntes, y 5 USD no se restan de tu libreta en CUP.',
+  },
+  {
+    section: 'APARIENCIA',
+    target: 'theme-picker',
+    icon: Palette,
+    title: 'Cambia el tema visual',
+    message: 'La paleta permite elegir otro aspecto. El tema solo cambia los colores, no tus datos.',
+    example: 'Elige el tema que te resulte más cómodo para leer.',
+  },
+  {
+    section: 'NAVEGACIÓN',
+    target: 'sidebar-navigation',
+    openNavigation: true,
     icon: Layers,
-    eyebrow: 'PASO 7 · HERRAMIENTAS',
-    title: 'Aprovecha los módulos según los necesites',
-    description:
-      'Los demás módulos te ayudan a seguir compromisos y metas. Puedes usarlos poco a poco: no son requisitos para llevar tu Libro Diario.',
-    points: [
-      '“Deudas y Préstamos” ayuda a registrar lo que debes, lo que te deben y los abonos.',
-      '“Inversiones” organiza aportes y operaciones; “Metas de Ahorro” permite dar seguimiento a objetivos concretos.',
-      'En Libro Diario también encontrarás pagos fijos y fichas rápidas para movimientos frecuentes, si decides configurarlos.',
-    ],
-    example:
-      'Puedes crear una meta para un fondo de emergencia y revisar su avance sin dejar de registrar los movimientos diarios en la libreta.',
-    tip: 'Empieza con el módulo que resuelva una necesidad real tuya; puedes dejar vacíos los demás.',
+    title: 'El menú abre cada sección',
+    message: 'Desde aquí cambias entre el Libro Diario, el presupuesto, los módulos y las herramientas. Durante el paseo iremos entrando en cada área.',
+    example: 'No hace falta memorizar el menú; puedes volver a cualquier sección cuando quieras.',
   },
   {
+    section: 'CONFIGURACIÓN',
+    target: 'salary-settings-button',
+    openNavigation: true,
+    icon: Settings,
+    title: 'Prepara tu libreta',
+    message: 'En «Salario y Ajustes» defines el nombre, las monedas que usas y el salario. En las próximas paradas veremos el formulario.',
+    example: 'Solo se conservan cambios cuando eliges «Guardar».',
+  },
+  {
+    section: 'NOMBRE Y MONEDAS',
+    target: 'salary-settings-form',
+    fallbackTarget: 'salary-settings-currencies',
+    openNavigation: true,
+    openModal: true,
+    icon: BookOpen,
+    title: 'Identifica la libreta y activa tus monedas',
+    message: 'Ponle un nombre fácil de reconocer. Activa solo las monedas que manejas; ✓ indica una moneda activa y + permite agregar otra.',
+    example: 'Si usas CUP y USD, activa esas dos y deja las demás apagadas.',
+  },
+  {
+    section: 'SALARIO Y OPCIONES',
+    target: 'salary-settings-salary',
+    fallbackTarget: 'salary-settings-options',
+    openNavigation: true,
+    openModal: true,
+    icon: Banknote,
+    title: 'Separa el salario y guarda los ajustes',
+    message: 'Para la moneda activa, divide el salario entre Efectivo y Transferencia. Los interruptores indican si hay manutenciones y a qué mes se aplica; «Guardar» conserva los cambios y «Cancelar» los descarta.',
+    example: '100 en efectivo y 50 por transferencia suman 150, sin mezclar los saldos.',
+  },
+  {
+    section: 'MOVIMIENTOS Y PAGO',
+    tab: 'ledger',
+    target: 'ledger-entry-kind',
+    icon: ArrowLeftRight,
+    title: 'Indica qué pasó y cómo pagaste',
+    message: 'Un Gasto resta, un Ingreso suma y un Traspaso mueve dinero entre Efectivo y Transferencia sin cambiar el total. Para gastos e ingresos, marca Efectivo, Transferencia o Mixto.',
+    example: 'En una compra de 10 puedes poner 4 en efectivo y 6 por transferencia.',
+  },
+  {
+    section: 'AJUSTAR SALDO',
+    tab: 'ledger',
+    target: 'ledger-balance-adjust',
+    icon: SlidersHorizontal,
+    title: 'Corrige una diferencia con «Cuadrar Saldo»',
+    message: 'Úsalo si el saldo de la libreta no coincide con el dinero real. Es una corrección, no un movimiento de compra.',
+    example: 'Después de cuadrar, el saldo de la libreta vuelve a coincidir con el que tienes.',
+  },
+  {
+    section: 'PAGOS FIJOS',
+    tab: 'ledger',
+    target: 'fixed-bills-pay',
+    fallbackTarget: 'fixed-bills-add',
+    clickTarget: 'fixed-bills-toggle',
+    formGroup: 'fixed-bills',
+    icon: CalendarCheck,
+    title: 'Configura y registra cuentas recurrentes',
+    message: 'Agrega una plantilla con nombre, monto habitual, forma de pago y día opcional. No se cobra automáticamente: ajusta el monto del mes y pulsa «Pagar»; «Aplicar pendientes» registra varias cuentas.',
+    example: 'Si Internet suele costar 30 y este mes llegó a 32, cambia el monto antes de pagarlo.',
+  },
+  {
+    section: 'ATAJOS Y APUNTES',
+    tab: 'ledger',
+    target: 'ledger-quick-presets',
+    fallbackTarget: 'ledger-entry-form',
+    icon: Sparkles,
+    title: 'Acelera y guarda tus movimientos',
+    message: 'Las fichas frecuentes completan concepto, apartado, categoría y canal. También puedes escribir esos datos, el monto y la fecha; «Anotar» guarda un gasto y «Sumar» un ingreso.',
+    example: 'Una ficha «Pasaje» ahorra escritura. Revisa los datos; el paseo no guardará el apunte.',
+  },
+  {
+    section: 'HISTORIAL DEL MES',
+    tab: 'ledger',
+    target: 'ledger-history',
     icon: History,
-    eyebrow: 'PASO 8 · INFORMES Y RESPALDOS',
-    title: 'Revisa resultados y protege tus datos',
-    description:
-      '“Informes” resume patrones del mes y “Historial y Respaldo” sirve para buscar, volver a períodos anteriores y guardar copias de tus datos.',
-    points: [
-      'Usa Informes para revisar categorías, ritmo de gastos y diferencias entre efectivo y transferencia.',
-      'En Historial y Respaldo puedes consultar meses previos y buscar movimientos; también encontrarás opciones de exportación y respaldo.',
-      'Si vas a cambiar de equipo o reinstalar, crea y conserva una copia de seguridad antes.',
-    ],
-    example:
-      'Si no recuerdas cuánto gastaste en transporte el mes pasado, vuelve a ese mes y revisa el diario o el informe correspondiente.',
-    tip: 'Una copia de seguridad guardada fuera del equipo es más útil si el dispositivo se daña o se reemplaza.',
+    title: 'Revisa los movimientos del mes',
+    message: 'El Libro Diario reúne tus apuntes. Puedes buscar, filtrar y abrir uno para consultar sus detalles.',
+    example: 'Busca un concepto para recordar cuánto costó.',
   },
   {
+    section: 'REGLA DE PRESUPUESTO',
+    tab: 'envelopes',
+    target: 'budget-rule',
+    icon: Compass,
+    title: 'La regla 50 / 30 / 20 es flexible',
+    message: 'La brújula sugiere repartir entre necesidades, gustos y futuro. Puedes ajustar los porcentajes, el tratamiento de las deudas y si incluyes el saldo anterior.',
+    example: 'Es una guía para organizarte, no una obligación.',
+  },
+  {
+    section: 'SOBRES Y PLAN DEL MES',
+    tab: 'envelopes',
+    target: 'budget-plan',
+    fallbackTarget: 'budget-envelopes',
+    icon: Wallet,
+    title: 'Reparte y guarda tu plan',
+    message: 'Revisa el salario y el saldo anterior; el cierre puede arrastrarse automáticamente al mes siguiente. Reparte entre Hogar, Deudas, Inversiones, Bolsillo y otros sobres; «Guardar Cambios de División» conserva el plan, no registra gastos.',
+    example: 'El sobre Hogar puede incluir comida, transporte y servicios.',
+  },
+  {
+    section: 'CREAR UNA DEUDA',
+    tab: 'debts',
+    target: 'debts-create-form',
+    clickTarget: 'debts-create-button',
+    formGroup: 'debts-create',
+    icon: HandCoins,
+    title: 'Anota lo que debes o te deben',
+    message: 'Las pestañas separan cuentas por pagar, por cobrar y saldadas. En «Nueva Cuenta» registra el nombre, monto y fecha prevista.',
+    example: 'Si prestaste 20, anota el acuerdo y registra cada devolución como abono.',
+  },
+  {
+    section: 'ABONOS',
+    tab: 'debts',
+    target: 'debts-payment-button',
+    fallbackTarget: 'debts-list',
     icon: Check,
-    eyebrow: 'PASO 9 · RUTINA SUGERIDA',
-    title: 'Un hábito simple para mantenerla al día',
-    description:
-      'No necesitas hacer un cierre complicado. Unos minutos de registro frecuente mantienen los saldos y el presupuesto más confiables.',
-    points: [
-      'Al comenzar el mes, confirma el período, la moneda, el salario y los saldos iniciales.',
-      'Durante el mes, registra ingresos, gastos, pagos mixtos y ajustes cuando ocurran.',
-      'De vez en cuando, compara los saldos de la libreta con los reales. Al pasar al mes siguiente, el arrastre conserva cada canal por separado.',
-    ],
-    example:
-      'Si algo no cuadra, revisa los últimos movimientos y registra un ajuste con una nota; no hace falta borrar todo el mes para corregirlo.',
-    tip: 'Puedes saltar pasos ahora y volver al tutorial desde “Tutorial de inicio” en el menú lateral cuando quieras.',
+    title: 'Registra pagos parciales y revisa el saldo',
+    message: 'Cada abono actualiza lo pendiente y queda en el historial. Si configuraste intereses, puedes distinguir lo que reduce capital de lo que cubre intereses.',
+    example: 'De una deuda de 20, un abono de 5 deja 15 pendientes.',
+  },
+  {
+    section: 'TIPO Y COSTO DE INVERSIÓN',
+    tab: 'investments',
+    target: 'investment-mode',
+    clickTarget: 'investments-create-button',
+    formGroup: 'investment-create',
+    icon: TrendingUp,
+    title: 'Elige el tipo y registra el costo',
+    message: 'Compra-Venta sigue productos: indica nombre, moneda, unidad, cantidad, costo y gastos extra. Ahorro / Capital registra una reserva sin inventario.',
+    example: 'Dos unidades a 5 más 2 de envío cuestan 12 en total.',
+  },
+  {
+    section: 'VENTA Y GANANCIA',
+    tab: 'investments',
+    target: 'investment-sale-prices',
+    fallbackTarget: 'investment-advanced-toggle',
+    formGroup: 'investment-create',
+    icon: Coins,
+    title: 'Estima el precio de venta',
+    message: 'Define el precio por unidad y moneda: la vista previa calcula la ganancia y cuántas unidades necesitas vender para recuperar el costo.',
+    example: 'Si una unidad cuesta 5 y se vende a 8, la diferencia estimada es 3.',
+  },
+  {
+    section: 'OPCIONES Y GUARDADO',
+    tab: 'investments',
+    target: 'investment-advanced-options',
+    clickTarget: 'investment-advanced-toggle',
+    formGroup: 'investment-create',
+    icon: SlidersHorizontal,
+    title: 'Completa los detalles solo si los necesitas',
+    message: 'Riesgo, liquidez, ganancia esperada, tope de pérdida y notas son opcionales. Decide si anotar la compra como gasto en el Libro Diario. «Guardar Inversión» crea la tarjeta para registrar ventas, reabastecimientos, mermas o aportes y retiros de capital.',
+    example: 'Revisa los datos antes de guardar; no es necesario completar el formulario durante el paseo.',
+  },
+  {
+    section: 'METAS',
+    tab: 'goals',
+    target: 'goals-create-form',
+    clickTarget: 'goals-create-button',
+    formGroup: 'goals-create',
+    icon: PiggyBank,
+    title: 'Crea una meta de ahorro',
+    message: 'Indica nombre y monto; la fecha es opcional y la app sugiere un ritmo mensual. Puedes descontar el ahorro inicial del Libro Diario; las pestañas separan metas activas y completadas.',
+    example: 'Una meta puede ser reunir 100 para un viaje.',
+  },
+  {
+    section: 'APORTES A LA META',
+    tab: 'goals',
+    target: 'goals-deposit-button',
+    fallbackTarget: 'goals-list',
+    icon: Award,
+    title: 'Suma o retira dinero de una meta',
+    message: 'Cada aporte o retiro actualiza el progreso de la alcancía; la barra muestra cuánto falta para llegar al objetivo.',
+    example: 'Si ahorras 10 de una meta de 100, faltan 90.',
+  },
+  {
+    section: 'INFORMES',
+    tab: 'reports',
+    target: 'reports-controls',
+    icon: PieChart,
+    title: 'Filtra, explora y exporta un informe',
+    message: 'Elige un mes o todo el historial y filtra por canal. Las tarjetas resumen tus módulos y los gráficos comparan gastos y tendencias; puedes imprimir o guardar como PDF.',
+    example: 'Revisa solo compras en efectivo y compara sus categorías.',
+  },
+  {
+    section: 'TASAS DE CAMBIO',
+    tab: 'exchange',
+    target: 'exchange-rates',
+    icon: Coins,
+    title: 'Fija las tasas que usas',
+    message: 'Introduce la tasa manualmente y pulsa «Fijar Tasa». Si Efectivo y Transferencia tienen valores distintos, activa la doble tasa; agrega monedas habilitadas a la pizarra. La bitácora local conserva tasas y cambios registrados.',
+    example: 'Si 1 USD vale 300 CUP, registra 300 para USD.',
+  },
+  {
+    section: 'CONVERTIR Y COMPARAR',
+    tab: 'exchange',
+    target: 'exchange-calculator',
+    fallbackTarget: 'exchange-comparator',
+    icon: Calculator,
+    title: 'Convierte o compara antes de pagar',
+    message: 'La calculadora convierte entre monedas; invertirlas cambia la dirección. Confirma solo si realizas un cambio real. El comparador enfrenta precios en CUP y divisa según la tasa de Efectivo o Transferencia.',
+    example: 'Compara ambos precios para ver cuál forma de pago te conviene.',
+  },
+  {
+    section: 'HISTORIAL Y RESPALDOS',
+    tab: 'history',
+    target: 'history-backups',
+    fallbackTarget: 'history-search',
+    icon: ShieldCheck,
+    title: 'Busca tus apuntes y protege tus datos',
+    message: 'Busca por concepto y moneda entre meses; el resultado abre el período correspondiente. La aplicación guarda en este dispositivo: exporta JSON para restaurar una copia o CSV como tabla, e importa un respaldo al cambiar de equipo.',
+    example: 'Guarda una copia fuera del teléfono o la computadora.',
+  },
+  {
+    section: '¡TERMINAMOS!',
+    tab: 'ledger',
+    target: 'app-header',
+    icon: Check,
+    title: 'Ya conoces el recorrido',
+    message: 'Puedes volver a abrir el paseo desde «Tutorial de inicio». Empieza con un apunte sencillo y explora los demás módulos cuando los necesites.',
+    example: 'Avanza con «Terminar paseo» para volver a la libreta.',
   },
 ];
 
-export const WelcomeGuide: React.FC<WelcomeGuideProps> = ({ isOpen, onDismiss }) => {
+interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+const findTourElement = (id?: string): HTMLElement | null => {
+  if (!id) return null;
+  const elements = document.querySelectorAll<HTMLElement>(`[data-tour="${id}"]`);
+  for (const element of elements) {
+    if (element.getClientRects().length === 0) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return element;
+  }
+  return null;
+};
+
+export const WelcomeGuide: React.FC<WelcomeGuideProps> = ({
+  isOpen,
+  activeTab,
+  onNavigateTab,
+  onOpenNavigation,
+  onCloseNavigation,
+  onOpenSalarySettings,
+  onCloseSalarySettings,
+  onDismiss,
+}) => {
   const [stepIndex, setStepIndex] = useState(0);
+  const [spotlight, setSpotlight] = useState<SpotlightRect | null>(null);
+  const [cardPosition, setCardPosition] = useState<CSSProperties>({});
+  const cardRef = useRef<HTMLElement | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
+  const autoOpenedControls = useRef<string[]>([]);
 
-  useEffect(() => {
-    if (isOpen) setStepIndex(0);
-  }, [isOpen]);
+  const cleanupAutoOpenedControls = useCallback((target?: string) => {
+    if (!target || !autoOpenedControls.current.includes(target)) return;
+    findTourElement(target)?.click();
+    autoOpenedControls.current = autoOpenedControls.current.filter((id) => id !== target);
+  }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onDismiss();
-      if (event.key === 'ArrowRight') {
-        setStepIndex((index) => Math.min(GUIDE_STEPS.length - 1, index + 1));
-      }
-      if (event.key === 'ArrowLeft') {
-        setStepIndex((index) => Math.max(0, index - 1));
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onDismiss]);
-
-  if (!isOpen) return null;
+  const cleanupAllAutoOpenedControls = useCallback(() => {
+    [...autoOpenedControls.current].reverse().forEach(cleanupAutoOpenedControls);
+  }, [cleanupAutoOpenedControls]);
 
   const step = GUIDE_STEPS[stepIndex];
   const StepIcon = step.icon;
   const isLastStep = stepIndex === GUIDE_STEPS.length - 1;
 
+  const goToStep = useCallback(
+    (requestedIndex: number) => {
+      const nextIndex = Math.max(0, Math.min(GUIDE_STEPS.length - 1, requestedIndex));
+      const currentStep = GUIDE_STEPS[stepIndex];
+      const nextStep = GUIDE_STEPS[nextIndex];
+
+      if (currentStep.formGroup && currentStep.formGroup !== nextStep.formGroup) {
+        cleanupAllAutoOpenedControls();
+      }
+      if (currentStep.openModal && !nextStep.openModal) onCloseSalarySettings();
+      if (!currentStep.openModal && nextStep.openModal) onOpenSalarySettings();
+      if (currentStep.openNavigation && !nextStep.openNavigation) onCloseNavigation();
+
+      setSpotlight(null);
+      setStepIndex(nextIndex);
+      if (nextStep.tab && nextStep.tab !== activeTab) onNavigateTab(nextStep.tab);
+      if (nextStep.openNavigation) onOpenNavigation();
+    },
+    [
+      activeTab,
+      cleanupAllAutoOpenedControls,
+      onCloseNavigation,
+      onCloseSalarySettings,
+      onNavigateTab,
+      onOpenNavigation,
+      onOpenSalarySettings,
+      stepIndex,
+    ]
+  );
+
+  const dismissGuide = useCallback(() => {
+    cleanupAllAutoOpenedControls();
+    onCloseSalarySettings();
+    onCloseNavigation();
+    setSpotlight(null);
+    onDismiss();
+  }, [cleanupAllAutoOpenedControls, onCloseNavigation, onCloseSalarySettings, onDismiss]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setStepIndex(0);
+    setSpotlight(null);
+    onCloseSalarySettings();
+    onCloseNavigation();
+  }, [isOpen, onCloseNavigation, onCloseSalarySettings]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    let clickAttempted = false;
+    let timer: number | undefined;
+
+    const updateSpotlight = () => {
+      const element = findTourElement(step.target) || findTourElement(step.fallbackTarget);
+      if (!element || cancelled) return;
+      const rect = element.getBoundingClientRect();
+      const left = Math.max(0, Math.min(rect.left - 8, window.innerWidth - 24));
+      const top = Math.max(0, Math.min(rect.top - 8, window.innerHeight - 24));
+      const right = Math.max(left + 24, Math.min(window.innerWidth, rect.right + 8));
+      const bottom = Math.max(top + 24, Math.min(window.innerHeight, rect.bottom + 8));
+      setSpotlight({ top, left, width: right - left, height: bottom - top });
+    };
+
+    const locateTarget = () => {
+      if (cancelled) return;
+      const primaryTarget = findTourElement(step.target);
+
+      const fallbackTarget = findTourElement(step.fallbackTarget);
+      if (!primaryTarget && !fallbackTarget && step.clickTarget && !clickAttempted) {
+        const opener = findTourElement(step.clickTarget);
+        if (opener) {
+          clickAttempted = true;
+          if (!autoOpenedControls.current.includes(step.clickTarget)) {
+            autoOpenedControls.current.push(step.clickTarget);
+          }
+          opener.click();
+          timer = window.setTimeout(locateTarget, 140);
+          return;
+        }
+      }
+
+      const target = primaryTarget || fallbackTarget;
+      if (!target && attempts < 24) {
+        attempts += 1;
+        timer = window.setTimeout(locateTarget, 100);
+        return;
+      }
+      if (!target) {
+        setSpotlight(null);
+        return;
+      }
+
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      timer = window.setTimeout(updateSpotlight, 260);
+    };
+
+    const handleViewportChange = () => window.requestAnimationFrame(updateSpotlight);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
+    timer = window.setTimeout(locateTarget, 80);
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [activeTab, isOpen, step.fallbackTarget, step.target, step.clickTarget, stepIndex]);
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!isOpen || !card) return;
+
+    const margin = 12;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const cardRect = card.getBoundingClientRect();
+    let top = Math.max(margin, (viewportHeight - cardRect.height) / 2);
+    let left = Math.max(margin, (viewportWidth - cardRect.width) / 2);
+
+    if (spotlight) {
+      const spaceAbove = Math.max(0, spotlight.top - margin);
+      const spaceBelow = Math.max(
+        0,
+        viewportHeight - spotlight.top - spotlight.height - margin
+      );
+      const fitsAbove = spaceAbove >= cardRect.height;
+      const fitsBelow = spaceBelow >= cardRect.height;
+
+      if (fitsBelow && (!fitsAbove || spaceBelow >= spaceAbove)) {
+        top = viewportHeight - margin - cardRect.height;
+      } else if (fitsAbove) {
+        top = margin;
+      } else if (fitsBelow) {
+        top = viewportHeight - margin - cardRect.height;
+      } else {
+        const spaceLeft = Math.max(0, spotlight.left - margin);
+        const spaceRight = Math.max(
+          0,
+          viewportWidth - spotlight.left - spotlight.width - margin
+        );
+        if (spaceLeft >= cardRect.width || spaceRight >= cardRect.width) {
+          left = spaceLeft >= spaceRight ? margin : viewportWidth - margin - cardRect.width;
+          top = spotlight.top + (spotlight.height - cardRect.height) / 2;
+        } else {
+          top = spaceBelow >= spaceAbove
+            ? viewportHeight - margin - cardRect.height
+            : margin;
+        }
+      }
+    }
+
+    const nextPosition: CSSProperties = {
+      top: Math.max(margin, Math.min(viewportHeight - cardRect.height - margin, top)),
+      left: Math.max(margin, Math.min(viewportWidth - cardRect.width - margin, left)),
+      transform: 'none',
+    };
+    setCardPosition((current) =>
+      current.top === nextPosition.top && current.left === nextPosition.left
+        ? current
+        : nextPosition
+    );
+  }, [isOpen, spotlight, stepIndex]);
+
+  useEffect(() => {
+    if (isOpen) nextButtonRef.current?.focus({ preventScroll: true });
+  }, [isOpen, stepIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismissGuide();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        goToStep(stepIndex + 1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        goToStep(stepIndex - 1);
+      } else if (event.key === 'Tab') {
+        const focusable = cardRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable?.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const activeElement = document.activeElement;
+        if (!cardRef.current?.contains(activeElement)) {
+          event.preventDefault();
+          first.focus();
+        } else if (event.shiftKey && activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dismissGuide, goToStep, isOpen, stepIndex]);
+
+  if (!isOpen) return null;
+
+  const right = spotlight ? spotlight.left + spotlight.width : 0;
+  const bottom = spotlight ? spotlight.top + spotlight.height : 0;
+  const shadeStyles: CSSProperties[] = spotlight
+    ? [
+        { top: 0, left: 0, width: '100vw', height: spotlight.top },
+        { top: spotlight.top, left: 0, width: spotlight.left, height: spotlight.height },
+        {
+          top: spotlight.top,
+          left: right,
+          width: Math.max(0, window.innerWidth - right),
+          height: spotlight.height,
+        },
+        {
+          top: bottom,
+          left: 0,
+          width: '100vw',
+          height: Math.max(0, window.innerHeight - bottom),
+        },
+      ]
+    : [{ top: 0, left: 0, width: '100vw', height: '100vh' }];
+
   return (
     <div className="welcome-guide-backdrop">
+      {shadeStyles.map((style, index) => (
+        <div key={index} className="welcome-guide-shade" style={style} aria-hidden="true" />
+      ))}
+
+      {spotlight && (
+        <div
+          className="welcome-guide-spotlight"
+          style={{
+            top: spotlight.top,
+            left: spotlight.left,
+            width: spotlight.width,
+            height: spotlight.height,
+          }}
+          aria-hidden="true"
+        />
+      )}
+
       <section
+        ref={cardRef}
+        style={cardPosition}
         className="welcome-guide-card"
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
+        aria-label="Paseo guiado por Neon Kakeibo"
         aria-labelledby="welcome-guide-title"
         aria-describedby="welcome-guide-description"
       >
         <button
           type="button"
           className="welcome-guide-close"
-          onClick={onDismiss}
-          aria-label="Cerrar tutorial"
+          onClick={dismissGuide}
+          aria-label="Cerrar paseo guiado"
         >
           <X size={18} />
         </button>
 
         <div className="welcome-guide-brand">
-          <span className="welcome-guide-icon"><Sparkles size={18} /></span>
-          <span>NEON KAKEIBO · TUTORIAL DETALLADO</span>
-          <span className="welcome-guide-duration">9 pasos · 5 min</span>
+          <span className="welcome-guide-icon"><StepIcon size={17} /></span>
+          <span>UN PASO A LA VEZ</span>
+          <span className="welcome-guide-duration">{GUIDE_STEPS.length} paradas</span>
         </div>
 
         <div className="welcome-guide-progress-row">
-          <span>Paso {stepIndex + 1} de {GUIDE_STEPS.length}</span>
-          <span>Usa ← y → para avanzar</span>
+          <span>Parada {stepIndex + 1} de {GUIDE_STEPS.length}</span>
+          <span>{step.section}</span>
         </div>
         <div
           className="welcome-guide-progress"
           role="progressbar"
-          aria-label={`Paso ${stepIndex + 1} de ${GUIDE_STEPS.length}`}
+          aria-label={`Parada ${stepIndex + 1} de ${GUIDE_STEPS.length}`}
           aria-valuemin={1}
           aria-valuemax={GUIDE_STEPS.length}
           aria-valuenow={stepIndex + 1}
         >
           {GUIDE_STEPS.map((item, index) => (
             <span
-              key={item.eyebrow}
+              key={`${item.section}-${index}`}
               className={`welcome-guide-progress-segment ${index <= stepIndex ? 'active' : ''}`}
             />
           ))}
         </div>
 
-        <div className="welcome-guide-step-content" key={step.eyebrow}>
-          <div className="welcome-guide-step-icon"><StepIcon size={25} /></div>
-          <div className="welcome-guide-eyebrow">{step.eyebrow}</div>
+        <div className="welcome-guide-step-content" key={step.section} aria-live="polite">
+          <div className="welcome-guide-eyebrow">PARADA {stepIndex + 1} · {step.section}</div>
           <h2 id="welcome-guide-title">{step.title}</h2>
           <p id="welcome-guide-description" className="welcome-guide-description">
-            {step.description}
+            {step.message}
           </p>
-          <ul className="welcome-guide-points">
-            {step.points.map((point) => <li key={point}>{point}</li>)}
-          </ul>
           <div className="welcome-guide-example">
-            <strong>Ejemplo práctico</strong>
+            <strong>Por ejemplo</strong>
             <span>{step.example}</span>
-          </div>
-          <div className="welcome-guide-tip">
-            <strong>Consejo</strong>
-            <span>{step.tip}</span>
           </div>
         </div>
 
         <div className="welcome-guide-footer">
-          <button type="button" className="welcome-guide-skip" onClick={onDismiss}>
-            Omitir tutorial
+          <button type="button" className="welcome-guide-skip" onClick={dismissGuide}>
+            Salir por ahora
           </button>
           <div className="welcome-guide-navigation">
             {stepIndex > 0 && (
               <button
                 type="button"
                 className="welcome-guide-back"
-                onClick={() => setStepIndex((index) => Math.max(0, index - 1))}
+                onClick={() => goToStep(stepIndex - 1)}
               >
                 <ChevronLeft size={16} /> Atrás
               </button>
             )}
             <button
+              ref={nextButtonRef}
               type="button"
               className="btn btn-cyan welcome-guide-next"
-              onClick={() => (isLastStep ? onDismiss() : setStepIndex((index) => index + 1))}
+              onClick={() => (isLastStep ? dismissGuide() : goToStep(stepIndex + 1))}
             >
-              {isLastStep ? 'Terminar y empezar' : 'Siguiente'}
+              {isLastStep ? 'Terminar paseo' : 'Siguiente'}
               {!isLastStep && <ChevronRight size={16} />}
             </button>
           </div>

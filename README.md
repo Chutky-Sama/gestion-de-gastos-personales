@@ -1,6 +1,8 @@
-# Neon Kakeibo v2.9.2 · Programa de Escritorio para Windows (`NeonKakeibo.exe`)
+# Neon Kakeibo v2.9.5 · Gestión Personal en Windows, Linux y Android
 
 Sistema personal de gestión mensual de gastos e inversiones con estética **Cyber-Neon**, inspirado en las libretas tradicionales de finanzas del hogar de **Japón (*Kakeibo* 家計簿)**, **Corea (*Gagyebu* 가계부)** y **China (*Ji Zhang Ben* 记账本)**, adaptado a la realidad de pagos en paralelo (**Efectivo** y **Transferencia**) y múltiples monedas (**CUP**, **USD**, **MLC**, **EUR**, etc.).
+
+> **Importante para Android al pasar a v2.9.5:** esta será una migración única de firma; no instales el APK nuevo encima de v2.9.3 o v2.9.4. En la app antigua abre **Historial y Respaldo → Respaldo JSON**, guarda el archivo fuera de la app y comprueba que se creó. Solo entonces desinstala la versión antigua, instala v2.9.5 e importa el JSON. **No desinstales antes de tener una copia verificada.** Desde v2.9.5, las próximas versiones conservarán la clave de firma permanente y podrán actualizarse normalmente. Consulta la [guía paso a paso de migración Android](docs/android-v2.9.5-signing-and-migration.md).
 
 ---
 
@@ -42,9 +44,10 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * Separa claramente tus **Compromisos por Pagar** (*Lo que Debo*), **Préstamos por Cobrar** (*Lo que Me Deben*) y **Cuentas Saldadas** en cada moneda (`CUP`, `USD`, `MLC`, etc.).
   * **Soporte Completo de Intereses:** Elige entre *Sin interés*, *Interés fijo sobre el total* (`%` o monto fijo `$`), *Interés mensual simple* (`%` al mes) o *Interés mensual compuesto*, más cargos manuales de interés o mora.
   * **Desglose Capital vs. Intereses:** Separa cuánto de cada abono cubre intereses y cuánto reduce el capital real (o cuánto es ganancia por intereses en tus préstamos por cobrar), alertándote si tu cuota mensual no alcanza a cubrir el interés generado.
-* **Arrastre Automático de Saldos y Tutorial de Inicio (`v2.9.2`):**
+* **Arrastre Automático de Saldos y Tutorial de Inicio (`v2.9.2`–`v2.9.5`):**
   * Al cambiar tus movimientos, el saldo de cierre se actualiza automáticamente como saldo inicial del mes siguiente, separado entre **Efectivo** y **Transferencia**. Puedes desactivar el arrastre por mes para fijar un saldo manual.
-  * Un tutorial detallado en español recorre en 9 pasos la configuración, el Libro Diario, efectivo/transferencia, el presupuesto, los módulos, los informes y los respaldos. Se puede omitir, navegar con las flechas y volver a abrir desde el menú lateral.
+  * El tutorial guiado en español se simplificó a **27 paradas** sobre configuración, Libro Diario, presupuesto, módulos, informes y respaldos. Se puede omitir, navegar con las flechas y volver a abrir desde el menú lateral.
+  * En Android, **Guardar JSON en el teléfono** abre el selector del sistema para elegir una ubicación disponible; la libreta automática sigue protegida en el espacio privado de la app. La migración de firma a v2.9.5 requiere una exportación JSON y reinstalación única; las actualizaciones posteriores conservarán los datos.
 * **Motor de 10 Temas Visuales y Brújula `50 / 30 / 20` (`v2.9.0`):**
   * **10 Temas Visuales (`Neon` predeterminado):** Cambia al instante entre *Neon Kakeibo*, *Clásico Claro (Papel)*, *Clásico Oscuro (Carbón)*, *Oscuro/Claro Mixto (Ejecutivo)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Dracula*, *Nord*, *Tokyo Night* y *Gruvbox Dark*.
   * **Brújula Regla `50 / 30 / 20`:** Guía flexible de *Necesidades · Deseos · Ahorro + Inversiones* adaptada a ingresos variables cada mes, con botón para sumar o excluir el saldo acumulado anterior y selector desplegable de porcentajes (`50/30/20`, `60/20/20`, `70/20/10` o personalizados) y tratamiento de deudas.
@@ -66,6 +69,7 @@ No necesitas instalar Node.js, ni Python, ni abrir ninguna consola:
   * **Diagnóstico Inteligente de Fugas y Ritmo Diario:** Detecta excesos en comisiones de transferencia, gastos hormiga (*Gusto + Imprevisto*), sobres excedidos, saltos mensuales por categoría y autonomía de saldo en días.
   * **Imprimir / Guardar PDF del Mes** y **Buscador Global Multi-Mes y Multi-Moneda** en *Historial y Respaldo* para localizar cuánto gastaste o cobraste de cualquier concepto desde el Día 1.
   * Gráficos interactivos en tiempo real: **Anillo / Pastel (Donut)**, **Curva Diaria de Saldos**, **Barras Comparativas**, **División por Canal (`Efectivo` vs `Transferencia`)** y **Comparativa Histórica Multimes**.
+  * **Paleta coherente (`v2.9.3`):** colores diferenciados para categorías, series con colores semánticos estables y leyendas que coinciden con los gráficos, adaptadas al tema visual.
 * **Ventanas Emergentes Protegidas:** Ningún modal se cierra al hacer clic accidental fuera de él, evitando perder cambios sin guardar.
 * **Monedas de Cuba y Multimoneda en Paralelo (`CUP`, `USD`, `MLC`, `EUR`...)**:
   * Incluye **Peso Cubano (`CUP`)**, **Dólar Estadounidense (`USD`)**, **`MLC`**, **Euro (`EUR`)** y monedas internacionales adicionales.

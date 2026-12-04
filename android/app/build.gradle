@@ -7,8 +7,8 @@ android {
         applicationId "com.neonkakeibo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20902
-        versionName "2.9.2"
+        versionCode 20905
+        versionName "2.9.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +16,34 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        androidDistribution {
+            def signingStoreFile = project.findProperty('androidSigningStoreFile')
+            if (signingStoreFile) {
+                storeFile file(signingStoreFile)
+                storePassword project.findProperty('androidSigningStorePassword')
+                keyAlias project.findProperty('androidSigningKeyAlias')
+                keyPassword project.findProperty('androidSigningKeyPassword')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (project.hasProperty('previewPackage')) {
+                applicationIdSuffix '.preview'
+                versionNameSuffix '-preview'
+                resValue 'string', 'app_name', 'Neon Kakeibo Preview'
+            }
+            if (project.hasProperty('androidSigningStoreFile')) {
+                signingConfig signingConfigs.androidDistribution
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (project.hasProperty('androidSigningStoreFile')) {
+                signingConfig signingConfigs.androidDistribution
+            }
         }
     }
 }

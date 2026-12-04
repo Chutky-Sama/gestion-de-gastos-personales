@@ -216,7 +216,7 @@ export const BudgetRulePanel: React.FC<BudgetRulePanelProps> = ({
   };
 
   return (
-    <div className="neon-card budget-rule-panel" style={{ marginBottom: '18px' }}>
+    <div className="neon-card budget-rule-panel" data-tour="budget-rule" style={{ marginBottom: '18px' }}>
       <div className="budget-rule-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <span className="kpi-label" style={{ margin: 0, color: 'var(--text-primary)' }}>
